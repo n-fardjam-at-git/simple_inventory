@@ -67,6 +67,13 @@ function measureChunks(report: HTMLElement): Chunk[] {
     });
   });
 
+  // A report of whole boxes (the pick list) has no lot tables. Each box is one block.
+  if (!clone.querySelector(".print-lot")) {
+    clone.querySelectorAll<HTMLElement>(".print-box").forEach((box, i) => {
+      push(box, String(i));
+    });
+  }
+
   host.remove();
   return chunks;
 }
@@ -84,6 +91,8 @@ function countPrintPages(report: HTMLElement, repeatPageHead: boolean) {
   let pages = 1;
   let used = 0;
   let pageH = firstPage;
+  // A cover fills the first sheet, so the report starts on the next one.
+  if (report.querySelector(".print-cover")) used = pageH;
 
   chunks.forEach((chunk, i) => {
     let h = chunk.height;

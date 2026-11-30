@@ -828,7 +828,7 @@ function OrderProductTable({
               <tr className="text-stone-500">
                 <th className="w-[16%] py-1">Product</th>
                 <th className="py-1"></th>
-                <th className="w-52 py-1"></th>
+                <th className="w-72 py-1"></th>
               </tr>
             </thead>
           </>
@@ -1101,7 +1101,7 @@ function ProductLineRow({
           </div>
         )}
       </td>
-      <td className="h-px w-52 pr-2 align-top">
+      <td className="h-px w-72 pr-2 align-top">
         <div className="flex h-full flex-col justify-between gap-1 pt-1">
           <div className="min-w-36">
           {readOnly ? (
@@ -1361,7 +1361,7 @@ function ChargeLineRow({ row }: { row: OrderProductLine }) {
           </div>
         </div>
       </td>
-      <td className="h-px w-52 pr-2 align-top">
+      <td className="h-px w-72 pr-2 align-top">
         <div className="flex h-full min-h-14 flex-col justify-between gap-1 pt-1">
           <div className="min-w-36 [&>div]:flex-nowrap">
             {readOnly ? null : (

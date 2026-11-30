@@ -1,0 +1,36 @@
+---
+description: Customer-shipment pick list — letter 8.5×11 warehouse sheet for one customer shipment.
+alwaysApply: false
+---
+
+# Customer-shipment pick list
+
+Reference: `src/app/(app)/customer-shipments/[id]/print/` (**Pick list** in the **PRINT** bar on the Shipment details header). Data: `src/lib/customer-shipment-pick.ts`. Page chrome: `src/components/print/PrintActions.tsx` (`repeatPageHead`). Staff who can open the shipment (admin, warehouse, sales rep).
+
+When the user says **customer-shipment-pick**, reuse this instead of the customer-order report or the in-browser **Pick list** page.
+
+## Paper and chrome
+
+- US letter **portrait 8.5×11**, **0.5in** margins. New tab with **Print**, **Save PDF**, and **Close**. That tab has no app header and no menu. The print dialog does not open by itself. **Save PDF** (`SavePickPdfButton`, `src/lib/customer-shipment-pick-pdf.ts`) downloads the same cover and pick sheets. No database write, so no Working…. A failure shows a `DismissNote`.
+- **Cover** (`print-cover`) is the first sheet and nothing else prints on it: **Shipment {n}** large, then **Ship to** and **Bill to** side by side, then **Picker** (the picker named on the shipment) and **Processor** (the login who opened the report). It stays with the picked merchandise. The page count includes this sheet.
+- **Every pick sheet** repeats a header: **Shipment {n}**, the customer, and **1 of n** on the right (`.print-page-n`). The count comes from the letter-width layout, including the cover and a box that moves whole when it does not fit.
+- The first pick sheet also has the company name centered above that header, then the **Shipment** box.
+- The page title, and the Save as PDF name, is **Pick list {n} - {safe customer name}**.
+
+## Shipment box
+
+Two columns. Left: shipment number, customer, picker (the picker named on the shipment; a blank is a dash). Right: **Printed** (this computer's date and time, `MM/DD/YYYY h:mm AM`, not saved) and **Printed by** (the login's name). Under a thin rule, **Ship to** and **Bill to** side by side, each with the customer name over the snapshot address lines. No prices, terms, tracking, or notes.
+
+## Body
+
+- Merchandise only. Freight and surcharge are left off.
+- One boxed group per shipment product line, sorted by `products.location` (a blank location last), then product name, then order number. The group stays whole on one page.
+- Bar: product name, then **Order No {n}** (or **No order**). Under that, brand, color, and item in a thin font with no labels, skipped when blank. The location sits on the right of the bar. A blank location is a dash.
+- **variable-size/drop-matrix** of the shipment quantities: sizes on the line; drops only when they have a quantity. A cell with a quantity shows the number and an empty square beside it, for the picker to write what was picked. A zero cell stays empty and has no square. Row total has no square.
+- No sized quantity: **No qty**.
+
+## Summary
+
+A **Summary** box after the last product: one row per **item** (suits, pants, …) with the piece count, then **Grand total**, kept on the right. An item with no name shows as —. Lines with no quantity are left out of the counts. No dollar amounts. On the left of that box, two empty squares for the person who checks the filled list against the goods: **Check correct** and **Mistake**. They are paper marks, the same on the PDF, and nothing is saved.
+
+Do not switch this report to landscape unless asked.

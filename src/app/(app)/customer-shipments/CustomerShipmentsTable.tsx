@@ -215,15 +215,15 @@ function ShipmentDetailsPanel({
     <div className="flex min-h-0 w-1/2 min-w-0 flex-col overflow-hidden rounded-lg border border-stone-300 bg-white p-3">
       {shipment ? (
         <>
-          <div className="flex h-[39px] shrink-0 items-end justify-between gap-3 border-b border-stone-300 pb-1">
+          <div className="flex min-h-[39px] shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-stone-300 pb-1">
             <h2 className="min-w-0 truncate text-sm leading-5">
               <span className="font-medium text-stone-900">{shipment.customer}</span>
               <span className="font-normal text-stone-500"> · Shipment No {shipment.shipment_no}</span>
             </h2>
-            <div className="flex h-[34px] shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
-                className="group inline-flex h-full cursor-pointer rounded text-stone-600 hover:text-stone-900 [&_svg]:h-[34px] [&_svg]:w-[34px]"
+                className="group inline-flex h-[34px] cursor-pointer rounded text-stone-600 hover:text-stone-900 [&_svg]:h-[34px] [&_svg]:w-[34px]"
                 aria-label="Open shipment"
                 title="Open shipment"
                 onClick={onOpen}
@@ -231,6 +231,29 @@ function ShipmentDetailsPanel({
                 <SysFolder className="block group-hover:hidden" />
                 <SysFolderOpen className="hidden group-hover:block" />
               </button>
+              <div className="inline-flex h-[34px] items-stretch overflow-hidden rounded-[10px] border border-[#F5A024] bg-white">
+                <span className="flex items-center bg-[#F5A024] px-3 text-sm font-semibold tracking-wide text-white">
+                  PRINT
+                </span>
+                {(
+                  [
+                    [`/customer-shipments/${shipment.id}/print`, "Pick list", "Pick list for this shipment"],
+                    [`/customer-shipments/${shipment.id}/boxes/print`, "Box list", "Blank box list for the packers"],
+                    [`/customer-shipments/${shipment.id}/packing/print`, "Packing list", "Packing list for this shipment"],
+                  ] as const
+                ).map(([href, label, title]) => (
+                  <Link
+                    key={label}
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={title}
+                    className="flex items-center border-l border-[#F5A024]/40 px-2.5 text-xs text-stone-800 hover:bg-orange-50"
+                  >
+                    {label}
+                  </Link>
+                ))}
+              </div>
               {canWrite && open ? (
                 <button
                   type="button"

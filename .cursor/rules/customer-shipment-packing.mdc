@@ -1,0 +1,32 @@
+---
+description: Customer-shipment packing list — priced letter report attached to box 1 of one customer shipment.
+alwaysApply: false
+---
+
+# Customer-shipment packing list
+
+Reference: `src/app/(app)/customer-shipments/[id]/packing/print/` (**Packing list** in the **PRINT** bar on the Shipment details header). Data: `src/lib/customer-shipment-packing.ts`. Page chrome: `src/components/print/PrintActions.tsx` (`repeatPageHead`, `marginPageNumbers`). Staff who can open the shipment (admin, warehouse, sales rep).
+
+When the user says **customer-shipment-packing**, reuse this. It is the priced sheet attached to **box 1**. It is not the pick list and not the blank box list.
+
+## Paper and chrome
+
+- US letter **portrait 8.5×11**, **0.5in** margins (0.65in at the bottom for the page number). New tab with **Print**, **Save PDF**, and **Close**. That tab has no app header and no menu. The print dialog does not open by itself. **Save PDF** (`SavePackingPdfButton`, `src/lib/customer-shipment-packing-pdf.ts`) downloads the same sheet. No database write, so no Working…. A failure shows a `DismissNote`. Change the print page and the PDF together.
+- **Page 1:** company name centered, then **Date** (today, `MM/DD/YYYY`, this computer's date, right-aligned), then **Packing list {n}** and the customer. The date prints on page 1 only.
+- **Later pages:** **Packing list {n}** and the customer only.
+- **Page numbers** print in the bottom-right margin as **Page {n} of {total}**.
+- The page title, and the Save as PDF name, is **Packing list {n} - {safe customer name}**.
+
+## Shipment box
+
+Two columns. Left: customer, terms, shipping method, and the orders on this shipment (order number, and **PO {n}** when that order has one). Right: shipment number and status. Under a thin rule, **Ship to** and **Bill to** side by side, each with the customer name over the snapshot address lines. Notes last when present.
+
+## Body
+
+- One boxed group per merchandise line, sorted by order number (a line with no order last), then product name. The group stays whole on one page.
+- Bar: product name, then **Order No {n}** (or **No order**). The line price sits on the right when every size on the line shares it. Under the name: article · model · item, then the lot's color, pattern, and content.
+- **variable-size/drop-matrix** of the quantities on this shipment. A size extra prints under the quantity in amber (`+5.00`) when the shipment's full unit price is still the order line price plus that extra. When the sizes do not share one price, each quantity shows its full unit price instead. Row totals. Footer: **Total** and **Extended**. Extended is the quantity times the shipment's full unit price. No quantity: **No qty**.
+- **Charges** after the merchandise: one row per freight or surcharge, with type, order, qty (blank for freight), price, and extended.
+- **Summary**, the same rows as the customer order report except there is no Shipped row: one row per item (units and amount), **Total quantity**, **Surcharges**, **Freight**, **Grand total**. The math is `summarizeOrder` (`src/lib/order-summary.ts`). A line with no item counts under **Other**.
+
+Do not switch this report to landscape unless asked.

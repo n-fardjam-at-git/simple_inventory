@@ -197,6 +197,12 @@ body {
   page-break-inside: avoid;
 }
 
+/* The pick-list cover is its own sheet, left with the picked merchandise. */
+.print-cover {
+  break-after: page;
+  page-break-after: always;
+}
+
 @media print {
   .print-sheet-whole > tbody > tr {
     break-inside: avoid;

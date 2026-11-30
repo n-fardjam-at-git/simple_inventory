@@ -1,0 +1,25 @@
+---
+description: Customer-shipment box list — one-page blank sheet of box size and weight for the packers.
+alwaysApply: false
+---
+
+# Customer-shipment box list
+
+Reference: `src/app/(app)/customer-shipments/[id]/boxes/print/` (**Box list** in the **PRINT** bar on the Shipment details header). Data: `src/lib/customer-shipment-boxes.ts`. Page chrome: `src/components/print/PrintActions.tsx`. Staff who can open the shipment (admin, warehouse, sales rep).
+
+When the user says **customer-shipment-boxes**, reuse this. It is not the pick list and it is not a stored list of boxes.
+
+After the pick list is filled and checked, staff adjust the shipment, then print this sheet and give it to the people who box the goods. The filled sheet is what they use to set or update the freight charge on the shipment. This page does not calculate freight and does not write it.
+
+## Paper and chrome
+
+- US letter **portrait 8.5×11**, **0.5in** margins. One page. New tab with **Print** and **Close**. That tab has no app header and no menu. The print dialog does not open by itself. No **Save PDF**.
+- The page title, and the Save as PDF name from the browser, is **Box list {n} - {safe customer name}**.
+
+## Header
+
+**Shipment {n}** centered. Under it, **Ship to** and **Bill to** side by side, each with the customer name over the snapshot address lines. No picker, prices, terms, tracking, or notes.
+
+## Rows
+
+Twenty blank rows (`BOX_ROWS`), numbered **1** through **20**. Columns are **Box**, **Size**, and **Weight**. Size and weight are empty for handwriting. The rows share the rest of the page so all twenty stay on that one sheet. Nothing is saved.
