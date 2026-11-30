@@ -1,14 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
+import { ComboBox } from "@/components/ComboBox";
 import { DismissNote } from "@/components/DismissNote";
 import { FitList, FitPage } from "@/components/list/FitList";
 import { SelectableRow, useList } from "@/components/list/ListTable";
 import { readPickBack, usePickList } from "@/components/pick/usePickList";
-import { PageTitle } from "@/components/ui";
+import { Btn, Card, PageTitle } from "@/components/ui";
 import { WorkingBeside } from "@/components/WorkingBeside";
 import { orderStatusLabel } from "@/lib/customer-order";
+import { shipmentStatusLabel } from "@/lib/customer-shipment";
 import {
   isShippableOrder,
   pickedOrderIds,
@@ -19,8 +22,11 @@ import {
 } from "@/lib/pick-list";
 import { PRODUCT_TYPE } from "@/lib/product-type";
 import {
+  addPicksToShipment,
   createShipmentFromPicks,
+  loadOpenShipments,
   loadPickOrders,
+  type OpenShipmentChoice,
   type PickData,
   type PickLineInfo,
   type PickOrderInfo,
@@ -45,6 +51,10 @@ type LineItem =
 
 const BUTTON =
   "rounded border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-800 hover:bg-stone-50";
+
+/** The shop cart buttons: amber gradient, gold edge, gloss. */
+const CART_BUTTON =
+  "relative h-9 overflow-hidden rounded-lg border border-[#FDE68A]/60 bg-[linear-gradient(135deg,#F59E0B,#D97706)] px-4 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(217,119,6,0.28)] disabled:opacity-40";
 
 /** Why a picked line can no longer ship, or null. */
 function lineProblem(line: PickLineInfo) {
@@ -118,6 +128,26 @@ function branchHasProblem(branch: Branch) {
   );
 }
 
+/** A product already on some shipment can still be added to that shipment. Anything else blocks. */
+function branchBlocksAdd(branch: Branch) {
+  return branch.orders.some(
+    (entry) =>
+      entry.problem ||
+      entry.products.some(
+        (product) => product.problem != null && product.problem !== "Already on a shipment",
+      ),
+  );
+}
+
+function branchPicks(branch: Branch) {
+  return branch.orders.flatMap((entry) =>
+    entry.products.map((product) => ({
+      order_id: entry.order.id,
+      product_id: product.line.product_id,
+    })),
+  );
+}
+
 function backHref(back: PickBack | null) {
   if (!back) return "/customer-orders";
   const product = back.product_id ? `&product=${encodeURIComponent(back.product_id)}` : "";
@@ -133,8 +163,12 @@ export function PickListWorkspace({ userId }: { userId: string }) {
   const [lineBack, setLineBack] = useState<PickBack | null>(null);
   const [lastBack, setLastBack] = useState<PickBack | null>(null);
   const [creating, setCreating] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [created, setCreated] = useState<{ id: string; shipment_no: number } | null>(null);
+  const [created, setCreated] = useState<{ id: string; shipment_no: number; added?: boolean } | null>(
+    null,
+  );
 
   const idsKey = useMemo(() => [...new Set(pickedOrderIds(list))].sort().join(","), [list]);
 
@@ -203,10 +237,11 @@ export function PickListWorkspace({ userId }: { userId: string }) {
     setBranchKey(key);
     setLineBack(null);
     setErr(null);
+    setAddOpen(false);
   }, []);
 
   async function createShipment() {
-    if (!branch || creating) return;
+    if (!branch || creating || adding) return;
     if (branchHasProblem(branch)) {
       setErr("Take the red lines off first.");
       return;
@@ -239,6 +274,41 @@ export function PickListWorkspace({ userId }: { userId: string }) {
       );
     } finally {
       setCreating(false);
+    }
+  }
+
+  function openAdd() {
+    if (!branch || creating || adding) return;
+    if (branchBlocksAdd(branch)) {
+      setErr("Take the red lines off first.");
+      return;
+    }
+    setErr(null);
+    setAddOpen(true);
+  }
+
+  async function addToShipment(shipmentId: string) {
+    if (!branch || creating || adding) return null;
+    setErr(null);
+    setCreated(null);
+    setAdding(true);
+    try {
+      const result = await addPicksToShipment(shipmentId, branchPicks(branch));
+      if ("error" in result) {
+        setReload((n) => n + 1);
+        return result.error;
+      }
+      setCreated({ id: result.id, shipment_no: result.shipment_no, added: true });
+      update((current) =>
+        result.added.reduce(
+          (list, pick) => removePick(list, pick.order_id, pick.product_id),
+          current,
+        ),
+      );
+      setAddOpen(false);
+      return null;
+    } finally {
+      setAdding(false);
     }
   }
 
@@ -290,7 +360,9 @@ export function PickListWorkspace({ userId }: { userId: string }) {
       ) : null}
       {created ? (
         <p className="shrink-0 text-sm text-stone-700">
-          Shipment No {created.shipment_no} was created.{" "}
+          {created.added
+            ? `Added to Shipment No ${created.shipment_no}. `
+            : `Shipment No ${created.shipment_no} was created. `}
           <Link className="underline" href={`/customer-shipments?shipment=${created.id}`}>
             Open the shipment
           </Link>
@@ -319,7 +391,7 @@ export function PickListWorkspace({ userId }: { userId: string }) {
         <div className="flex min-h-0 w-1/2 min-w-0 flex-col overflow-hidden rounded-lg border border-stone-300 bg-white p-3">
           {branch ? (
             <>
-              <div className="flex h-[39px] shrink-0 items-end justify-between gap-3 border-b border-stone-300 pb-1">
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-300 pb-2">
                 <h2 className="min-w-0 truncate text-sm leading-5">
                   <span className="font-medium text-stone-900">{branch.customer}</span>
                   <span className="font-normal text-stone-500">
@@ -328,14 +400,25 @@ export function PickListWorkspace({ userId }: { userId: string }) {
                     {branchProductCount(branch) === 1 ? "product" : "products"}
                   </span>
                 </h2>
-                <div className="flex h-[34px] shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    className={CART_BUTTON}
+                    disabled={creating || adding}
+                    onClick={openAdd}
+                  >
+                    <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                    <span className="relative">Add to shipment</span>
+                  </button>
                   <span className="relative inline-flex">
                     <button
                       type="button"
-                      className="rounded border border-stone-300 px-2 py-1 text-xs hover:bg-stone-100"
+                      className={CART_BUTTON}
+                      disabled={creating || adding}
                       onClick={() => void createShipment()}
                     >
-                      Create shipment
+                      <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                      <span className="relative">Create shipment</span>
                     </button>
                     {creating ? <WorkingBeside side="left" /> : null}
                   </span>
@@ -388,7 +471,127 @@ export function PickListWorkspace({ userId }: { userId: string }) {
           )}
         </div>
       </div>
+      {addOpen && branch ? (
+        <AddToShipmentCard
+          key={branch.key}
+          customerId={branch.customer_id}
+          shipKey={branch.head.ship_key}
+          busy={adding}
+          onAdd={addToShipment}
+          onClose={() => {
+            if (!adding) setAddOpen(false);
+          }}
+        />
+      ) : null}
     </FitPage>
+  );
+}
+
+/** Open shipments of this customer whose addresses, terms, shipping method, and sales rep match. */
+function AddToShipmentCard({
+  customerId,
+  shipKey,
+  busy,
+  onAdd,
+  onClose,
+}: {
+  customerId: string;
+  shipKey: string;
+  busy: boolean;
+  onAdd: (shipmentId: string) => Promise<string | null>;
+  onClose: () => void;
+}) {
+  const [choices, setChoices] = useState<OpenShipmentChoice[] | null>(null);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [shipmentId, setShipmentId] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void loadOpenShipments(customerId).then((result) => {
+      if (!alive) return;
+      if ("error" in result) {
+        setLoadErr(result.error);
+        setChoices([]);
+        return;
+      }
+      setChoices(result.filter((shipment) => shipment.ship_key === shipKey));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [customerId, shipKey]);
+
+  async function add() {
+    if (!shipmentId || busy) return;
+    setErr(null);
+    const message = await onAdd(shipmentId);
+    if (message) setErr(message);
+  }
+
+  if (typeof document === "undefined") return null;
+  const options = (choices ?? []).map((shipment) => ({
+    id: shipment.id,
+    label: `Shipment No ${shipment.shipment_no} · ${shipmentStatusLabel(shipment.status)}`,
+  }));
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-transparent p-4"
+      onClick={onClose}
+    >
+      <Card className="w-full max-w-sm shadow-lg" onClick={(event) => event.stopPropagation()}>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="font-medium">Add to shipment</p>
+          <button
+            type="button"
+            className="rounded border border-stone-300 px-2.5 py-1 text-lg leading-none text-stone-700 hover:bg-stone-100"
+            aria-label="Close"
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
+        {choices == null ? (
+          <p className="text-sm text-stone-500">Loading…</p>
+        ) : loadErr ? (
+          <DismissNote className="text-xs text-red-700" onDismiss={() => setLoadErr(null)}>
+            {loadErr}
+          </DismissNote>
+        ) : options.length === 0 ? (
+          <p className="text-sm text-stone-600">No open shipment matches this pick list.</p>
+        ) : (
+          <label className="block text-sm">
+            <span className="mb-1 block text-xs text-stone-500">Shipment</span>
+            <ComboBox
+              allowEmpty
+              placeholder="Shipment"
+              aria-label="Shipment"
+              className="w-full rounded border bg-white py-1 pr-6 pl-2"
+              value={shipmentId}
+              onChange={setShipmentId}
+              options={options}
+            />
+          </label>
+        )}
+        {err ? (
+          <DismissNote className="mt-3 text-xs text-red-700" onDismiss={() => setErr(null)}>
+            {err}
+          </DismissNote>
+        ) : null}
+        {shipmentId ? (
+          <div className="mt-4 flex items-center gap-2">
+            <Btn type="button" busy={busy} onClick={() => void add()}>
+              Add
+            </Btn>
+            <button type="button" className={BUTTON} disabled={busy} onClick={onClose}>
+              Cancel
+            </button>
+          </div>
+        ) : null}
+      </Card>
+    </div>,
+    document.body,
   );
 }
 

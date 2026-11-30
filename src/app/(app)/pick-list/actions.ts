@@ -184,3 +184,76 @@ export async function createShipmentFromPicks(
   revalidatePath("/orders");
   return { id: created.id, shipment_no: created.shipment_no };
 }
+
+export type OpenShipmentChoice = {
+  id: string;
+  shipment_no: number;
+  status: string;
+  /** Same key as a pick-list branch. The card lists the shipments that match. */
+  ship_key: string;
+};
+
+/** This customer's shipments that are not shipped and not canceled. */
+export async function loadOpenShipments(
+  customerId: string,
+): Promise<OpenShipmentChoice[] | { error: string }> {
+  await requireRoles(["admin", "warehouse"]);
+  if (!UUID.test(customerId)) return { error: "Pick a customer." };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("customer_shipments")
+    .select(
+      "id, shipment_no, status, terms, shipment_method_id, shipping_method, sales_rep_id, ship_address_line1, ship_address_line2, ship_city, ship_region, ship_postal_code, ship_country, bill_address_line1, bill_address_line2, bill_city, bill_region, bill_postal_code, bill_country",
+    )
+    .eq("customer_id", customerId)
+    .in("status", ["pending", "picking", "picked", "boxed_ready"])
+    .order("shipment_no", { ascending: false });
+  if (error) return { error: error.message };
+  return (data ?? []).map((shipment) => ({
+    id: shipment.id,
+    shipment_no: shipment.shipment_no,
+    status: shipment.status,
+    ship_key: orderShipKey(shipment),
+  }));
+}
+
+/**
+ * Adds the picked products that are not already on the shipment. All or nothing.
+ * A picked or boxed & ready shipment goes back to picking.
+ */
+export async function addPicksToShipment(
+  shipmentId: string,
+  picks: { order_id: string; product_id: string }[],
+): Promise<{ error: string } | { id: string; shipment_no: number; added: { order_id: string; product_id: string }[] }> {
+  await requireRoles(["admin", "warehouse"]);
+  if (!UUID.test(shipmentId)) return { error: "Pick a shipment." };
+  const clean = picks.filter((pick) => UUID.test(pick.order_id) && UUID.test(pick.product_id));
+  if (!clean.length || clean.length !== picks.length) return { error: "Nothing is picked." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("add_picks_to_customer_shipment", {
+    p_shipment_id: shipmentId,
+    p_picks: clean.map((pick) => ({ order_id: pick.order_id, product_id: pick.product_id })),
+  });
+  if (error) {
+    const missing = error.code === "PGRST202" || /could not find the function/i.test(error.message);
+    return {
+      error: missing ? "Run the pick list SQL in the editor, then try again." : error.message,
+    };
+  }
+  const result = data as {
+    id?: string;
+    shipment_no?: number;
+    added?: { order_id: string; product_id: string }[];
+  } | null;
+  const added = (result?.added ?? []).filter(
+    (pick) => UUID.test(pick.order_id) && UUID.test(pick.product_id),
+  );
+  if (!result?.id || result.shipment_no == null || !added.length) {
+    return { error: "Nothing was added to the shipment." };
+  }
+  revalidatePath("/customer-shipments");
+  revalidatePath(`/customer-shipments/${result.id}`);
+  revalidatePath("/customer-orders");
+  revalidatePath("/orders");
+  return { id: result.id, shipment_no: result.shipment_no, added };
+}
