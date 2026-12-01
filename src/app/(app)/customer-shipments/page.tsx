@@ -33,15 +33,18 @@ export default async function CustomerShipmentsPage({
   const canWrite = profile.role === "admin" || profile.role === "warehouse";
   const supabase = await createClient();
 
-  const [{ data: shipments }, { data: lineRows }] = await Promise.all([
+  const [{ data: shipments }, { data: priorities }, { data: lineRows }] = await Promise.all([
     supabase
       .from("customer_shipments")
-      .select("*, customers ( account_no, company_name, account_number )")
+      .select(
+        "*, customers ( account_no, company_name, account_number ), shipment_priorities ( name, sort_order )",
+      )
       .order("shipment_no", { ascending: false }),
+    supabase.from("shipment_priorities").select("id, name, sort_order").order("sort_order"),
     supabase
       .from("customer_shipment_products")
       .select(
-        "id, customer_shipment_id, product_id, qty, price, products ( type, name, models ( name, items ( name ) ) ), customer_orders ( order_no ), customer_shipment_cells ( size_id, drop_id, qty, price )",
+        "id, customer_shipment_id, product_id, qty, price, products ( type, name, models ( name, items ( name ) ) ), customer_orders ( order_no, cancel_date ), customer_shipment_cells ( size_id, drop_id, qty, price )",
       ),
   ]);
 
@@ -124,13 +127,20 @@ export default async function CustomerShipmentsPage({
   }
 
   const ordersByShipment = new Map<string, Set<number>>();
+  const deliverByShipment = new Map<string, string>();
   const lines: ShipmentLine[] = (lineRows ?? []).map((line) => {
     const product = one<{ type: number | null; name: string | null; models: unknown }>(line.products);
     const model = one<{ name: string | null; items: unknown }>(product?.models ?? null);
     const item = one<{ name: string | null }>(model?.items ?? null);
     const type = product?.type ?? PRODUCT_TYPE.merchandise;
     const merchandise = type === PRODUCT_TYPE.merchandise;
-    const orderNo = one<{ order_no: number }>(line.customer_orders)?.order_no ?? null;
+    const order = one<{ order_no: number; cancel_date: string | null }>(line.customer_orders);
+    const orderNo = order?.order_no ?? null;
+    const deliverBy = order?.cancel_date ? String(order.cancel_date).slice(0, 10) : "";
+    if (deliverBy) {
+      const current = deliverByShipment.get(line.customer_shipment_id);
+      if (!current || deliverBy < current) deliverByShipment.set(line.customer_shipment_id, deliverBy);
+    }
     if (orderNo != null) {
       const set = ordersByShipment.get(line.customer_shipment_id) ?? new Set<number>();
       set.add(orderNo);
@@ -175,6 +185,7 @@ export default async function CustomerShipmentsPage({
       company_name: string;
       account_number: string | null;
     }>(shipment.customers);
+    const priority = one<{ name: string; sort_order: number }>(shipment.shipment_priorities);
     return {
       id: shipment.id,
       shipment_no: shipment.shipment_no,
@@ -186,6 +197,10 @@ export default async function CustomerShipmentsPage({
       account: customer?.account_number ?? null,
       status: shipment.status,
       orders: [...(ordersByShipment.get(shipment.id) ?? [])].sort((a, b) => a - b),
+      priority_id: shipment.priority_id ?? null,
+      priority: priority?.name ?? null,
+      priority_sort: priority?.sort_order ?? null,
+      deliver_by: deliverByShipment.get(shipment.id) ?? null,
       terms: shipment.terms ?? null,
       shipping_method: shipment.shipping_method ?? null,
       sales_rep: personName(shipment.sales_rep_id),
@@ -209,6 +224,10 @@ export default async function CustomerShipmentsPage({
         focusId={rows.some((row) => row.id === focusShipmentId) ? (focusShipmentId ?? null) : null}
         canWrite={canWrite}
         customers={customers ?? []}
+        priorities={(priorities ?? []).map((priority) => ({
+          id: priority.id,
+          name: priority.name,
+        }))}
         pickers={(pickers ?? []).map((person) => ({
           id: person.id,
           label: person.display_name?.trim() || "Staff",

@@ -22,6 +22,9 @@ export type PickOrderInfo = {
   terms: string | null;
   shipping_method: string | null;
   sales_rep: string | null;
+  /** The shipping method's priority. Blank until the method has one. */
+  priority_id: string | null;
+  priority_name: string | null;
 };
 
 export type PickLineInfo = {
@@ -66,7 +69,7 @@ export async function loadPickOrders(orderIds: string[]): Promise<PickData | { e
     supabase
       .from("customer_orders")
       .select(
-        "id, order_no, po_no, status, customer_id, terms, shipment_method_id, shipping_method, sales_rep_id, ship_address_line1, ship_address_line2, ship_city, ship_region, ship_postal_code, ship_country, bill_address_line1, bill_address_line2, bill_city, bill_region, bill_postal_code, bill_country, customers ( company_name )",
+        "id, order_no, po_no, status, customer_id, terms, shipment_method_id, shipping_method, sales_rep_id, ship_address_line1, ship_address_line2, ship_city, ship_region, ship_postal_code, ship_country, bill_address_line1, bill_address_line2, bill_city, bill_region, bill_postal_code, bill_country, customers ( company_name ), shipment_methods ( shipment_priorities ( id, name ) )",
       )
       .in("id", ids),
     supabase
@@ -97,7 +100,11 @@ export async function loadPickOrders(orderIds: string[]): Promise<PickData | { e
     ? await supabase.from("profiles").select("id, display_name").in("id", repIds)
     : { data: [] as { id: string; display_name: string | null }[] };
 
-  const orders: PickOrderInfo[] = (orderResult.data ?? []).map((order) => ({
+  const orders: PickOrderInfo[] = (orderResult.data ?? []).map((order) => {
+    const priority = one<{ id: string; name: string }>(
+      one<{ shipment_priorities: unknown }>(order.shipment_methods)?.shipment_priorities ?? null,
+    );
+    return {
     id: order.id,
     order_no: order.order_no,
     po_no: order.po_no ?? null,
@@ -111,7 +118,10 @@ export async function loadPickOrders(orderIds: string[]): Promise<PickData | { e
     shipping_method: order.shipping_method ?? null,
     sales_rep:
       (people ?? []).find((person) => person.id === order.sales_rep_id)?.display_name?.trim() || null,
-  }));
+      priority_id: priority?.id ?? null,
+      priority_name: priority?.name ?? null,
+    };
+  });
 
   /** Ordered minus shipped, per cell and never below zero. */
   const leftByLine = new Map<string, number>();
@@ -160,15 +170,18 @@ export async function loadPickOrders(orderIds: string[]): Promise<PickData | { e
 export async function createShipmentFromPicks(
   customerId: string,
   picks: { order_id: string; product_id: string }[],
+  priorityId: string,
 ): Promise<{ error: string } | { id: string; shipment_no: number }> {
   await requireRoles(["admin", "warehouse"]);
   if (!UUID.test(customerId)) return { error: "Pick a customer." };
+  if (!UUID.test(priorityId)) return { error: "Pick a priority." };
   const clean = picks.filter((pick) => UUID.test(pick.order_id) && UUID.test(pick.product_id));
   if (!clean.length || clean.length !== picks.length) return { error: "Nothing is picked." };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("create_customer_shipment_from_picks", {
     p_customer_id: customerId,
     p_picks: clean.map((pick) => ({ order_id: pick.order_id, product_id: pick.product_id })),
+    p_priority_id: priorityId,
   });
   if (error) {
     const missing = error.code === "PGRST202" || /could not find the function/i.test(error.message);
@@ -185,13 +198,30 @@ export async function createShipmentFromPicks(
   return { id: created.id, shipment_no: created.shipment_no };
 }
 
+export type ShipmentPriorityChoice = { id: string; name: string; sort_order: number };
+
 export type OpenShipmentChoice = {
   id: string;
   shipment_no: number;
   status: string;
   /** Same key as a pick-list branch. The card lists the shipments that match. */
   ship_key: string;
+  priority_id: string | null;
 };
+
+/** Immediate, Rush 1, Rush 2, Normal, in picking order. */
+export async function loadShipmentPriorities(): Promise<
+  ShipmentPriorityChoice[] | { error: string }
+> {
+  await requireRoles(["admin", "warehouse"]);
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("shipment_priorities")
+    .select("id, name, sort_order")
+    .order("sort_order");
+  if (error) return { error: error.message };
+  return data ?? [];
+}
 
 /** This customer's shipments that are not shipped and not canceled. */
 export async function loadOpenShipments(
@@ -203,7 +233,7 @@ export async function loadOpenShipments(
   const { data, error } = await supabase
     .from("customer_shipments")
     .select(
-      "id, shipment_no, status, terms, shipment_method_id, shipping_method, sales_rep_id, ship_address_line1, ship_address_line2, ship_city, ship_region, ship_postal_code, ship_country, bill_address_line1, bill_address_line2, bill_city, bill_region, bill_postal_code, bill_country",
+      "id, shipment_no, status, priority_id, terms, shipment_method_id, shipping_method, sales_rep_id, ship_address_line1, ship_address_line2, ship_city, ship_region, ship_postal_code, ship_country, bill_address_line1, bill_address_line2, bill_city, bill_region, bill_postal_code, bill_country",
     )
     .eq("customer_id", customerId)
     .in("status", ["pending", "picking", "picked", "boxed_ready"])
@@ -214,6 +244,7 @@ export async function loadOpenShipments(
     shipment_no: shipment.shipment_no,
     status: shipment.status,
     ship_key: orderShipKey(shipment),
+    priority_id: shipment.priority_id ?? null,
   }));
 }
 
@@ -224,15 +255,18 @@ export async function loadOpenShipments(
 export async function addPicksToShipment(
   shipmentId: string,
   picks: { order_id: string; product_id: string }[],
+  priorityId: string,
 ): Promise<{ error: string } | { id: string; shipment_no: number; added: { order_id: string; product_id: string }[] }> {
   await requireRoles(["admin", "warehouse"]);
   if (!UUID.test(shipmentId)) return { error: "Pick a shipment." };
+  if (!UUID.test(priorityId)) return { error: "Pick a priority." };
   const clean = picks.filter((pick) => UUID.test(pick.order_id) && UUID.test(pick.product_id));
   if (!clean.length || clean.length !== picks.length) return { error: "Nothing is picked." };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("add_picks_to_customer_shipment", {
     p_shipment_id: shipmentId,
     p_picks: clean.map((pick) => ({ order_id: pick.order_id, product_id: pick.product_id })),
+    p_priority_id: priorityId,
   });
   if (error) {
     const missing = error.code === "PGRST202" || /could not find the function/i.test(error.message);

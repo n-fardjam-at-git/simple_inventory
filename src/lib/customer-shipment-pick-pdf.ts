@@ -150,6 +150,7 @@ export async function saveShipmentPickPdf(
       ["Shipment No", String(report.shipment_no)],
       ["Customer", report.customer],
       ["Picker", report.picker || "—"],
+      ["Priority", report.priority || "—"],
     ];
     const right: [string, string][] = [
       ["Printed", printed],

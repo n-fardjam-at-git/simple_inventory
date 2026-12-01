@@ -9,7 +9,6 @@ import { FitList, FitPage } from "@/components/list/FitList";
 import { SelectableRow, useList } from "@/components/list/ListTable";
 import { readPickBack, usePickList } from "@/components/pick/usePickList";
 import { Btn, Card, PageTitle } from "@/components/ui";
-import { WorkingBeside } from "@/components/WorkingBeside";
 import { orderStatusLabel } from "@/lib/customer-order";
 import { shipmentStatusLabel } from "@/lib/customer-shipment";
 import {
@@ -26,7 +25,9 @@ import {
   createShipmentFromPicks,
   loadOpenShipments,
   loadPickOrders,
+  loadShipmentPriorities,
   type OpenShipmentChoice,
+  type ShipmentPriorityChoice,
   type PickData,
   type PickLineInfo,
   type PickOrderInfo,
@@ -165,6 +166,7 @@ export function PickListWorkspace({ userId }: { userId: string }) {
   const [creating, setCreating] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [created, setCreated] = useState<{ id: string; shipment_no: number; added?: boolean } | null>(
     null,
@@ -238,32 +240,30 @@ export function PickListWorkspace({ userId }: { userId: string }) {
     setLineBack(null);
     setErr(null);
     setAddOpen(false);
+    setCreateOpen(false);
   }, []);
 
-  async function createShipment() {
+  function openCreate() {
     if (!branch || creating || adding) return;
     if (branchHasProblem(branch)) {
       setErr("Take the red lines off first.");
       return;
     }
     setErr(null);
+    setCreateOpen(true);
+  }
+
+  async function createShipment(priorityId: string) {
+    if (!branch || creating || adding) return null;
+    setErr(null);
     setCreated(null);
     setCreating(true);
     try {
-      const result = await createShipmentFromPicks(
-        branch.customer_id,
-        branch.orders.flatMap((entry) =>
-          entry.products.map((product) => ({
-            order_id: entry.order.id,
-            product_id: product.line.product_id,
-          })),
-        ),
-      );
+      const result = await createShipmentFromPicks(branch.customer_id, branchPicks(branch), priorityId);
       if ("error" in result) {
-        setErr(result.error);
         // Something changed since the list was read. Read it again so the line shows red.
         setReload((n) => n + 1);
-        return;
+        return result.error;
       }
       setCreated(result);
       update((current) =>
@@ -272,6 +272,8 @@ export function PickListWorkspace({ userId }: { userId: string }) {
           branch.orders.map((entry) => entry.order.id),
         ),
       );
+      setCreateOpen(false);
+      return null;
     } finally {
       setCreating(false);
     }
@@ -287,13 +289,13 @@ export function PickListWorkspace({ userId }: { userId: string }) {
     setAddOpen(true);
   }
 
-  async function addToShipment(shipmentId: string) {
+  async function addToShipment(shipmentId: string, priorityId: string) {
     if (!branch || creating || adding) return null;
     setErr(null);
     setCreated(null);
     setAdding(true);
     try {
-      const result = await addPicksToShipment(shipmentId, branchPicks(branch));
+      const result = await addPicksToShipment(shipmentId, branchPicks(branch), priorityId);
       if ("error" in result) {
         setReload((n) => n + 1);
         return result.error;
@@ -415,12 +417,11 @@ export function PickListWorkspace({ userId }: { userId: string }) {
                       type="button"
                       className={CART_BUTTON}
                       disabled={creating || adding}
-                      onClick={() => void createShipment()}
+                      onClick={openCreate}
                     >
-                      <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
-                      <span className="relative">Create shipment</span>
+                    <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                    <span className="relative">Create shipment</span>
                     </button>
-                    {creating ? <WorkingBeside side="left" /> : null}
                   </span>
                   <span className="mx-0.5 h-6 w-px shrink-0 bg-stone-300" aria-hidden />
                   <div className="inline-flex items-center gap-2 rounded-md border border-stone-300 bg-stone-50 px-2 py-1">
@@ -483,7 +484,136 @@ export function PickListWorkspace({ userId }: { userId: string }) {
           }}
         />
       ) : null}
+      {createOpen && branch ? (
+        <CreateShipmentCard
+          key={branch.key}
+          defaultPriorityId={branch.head.priority_id}
+          busy={creating}
+          onCreate={createShipment}
+          onClose={() => {
+            if (!creating) setCreateOpen(false);
+          }}
+        />
+      ) : null}
     </FitPage>
+  );
+}
+
+function normalPriority(priorities: ShipmentPriorityChoice[]) {
+  return priorities.find((priority) => priority.name === "Normal")?.id ?? priorities[0]?.id ?? "";
+}
+
+function PriorityField({
+  priorities,
+  value,
+  onChange,
+}: {
+  priorities: ShipmentPriorityChoice[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <label className="mt-3 block text-sm">
+      <span className="mb-1 block text-xs text-stone-500">Priority</span>
+      <ComboBox
+        placeholder="Priority"
+        aria-label="Priority"
+        className="w-full rounded border bg-white py-1 pr-6 pl-2"
+        value={value}
+        onChange={onChange}
+        options={priorities.map((priority) => ({ id: priority.id, label: priority.name }))}
+      />
+    </label>
+  );
+}
+
+/** The method's priority, already selected, so it can be accepted or changed. */
+function CreateShipmentCard({
+  defaultPriorityId,
+  busy,
+  onCreate,
+  onClose,
+}: {
+  defaultPriorityId: string | null;
+  busy: boolean;
+  onCreate: (priorityId: string) => Promise<string | null>;
+  onClose: () => void;
+}) {
+  const [priorities, setPriorities] = useState<ShipmentPriorityChoice[] | null>(null);
+  const [priorityId, setPriorityId] = useState(defaultPriorityId ?? "");
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void loadShipmentPriorities().then((result) => {
+      if (!alive) return;
+      if ("error" in result) {
+        setLoadErr(result.error);
+        setPriorities([]);
+        return;
+      }
+      setPriorities(result);
+      setPriorityId((current) => current || normalPriority(result));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function create() {
+    if (!priorityId || busy) return;
+    setErr(null);
+    const message = await onCreate(priorityId);
+    if (message) setErr(message);
+  }
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-transparent p-4"
+      onClick={onClose}
+    >
+      <Card className="w-full max-w-sm shadow-lg" onClick={(event) => event.stopPropagation()}>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="font-medium">Create shipment</p>
+          <button
+            type="button"
+            className="rounded border border-stone-300 px-2.5 py-1 text-lg leading-none text-stone-700 hover:bg-stone-100"
+            aria-label="Close"
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
+        {priorities == null ? (
+          <p className="text-sm text-stone-500">Loading…</p>
+        ) : loadErr ? (
+          <DismissNote className="text-xs text-red-700" onDismiss={() => setLoadErr(null)}>
+            {loadErr}
+          </DismissNote>
+        ) : (
+          <PriorityField priorities={priorities} value={priorityId} onChange={setPriorityId} />
+        )}
+        {err ? (
+          <DismissNote className="mt-3 text-xs text-red-700" onDismiss={() => setErr(null)}>
+            {err}
+          </DismissNote>
+        ) : null}
+        {priorityId ? (
+          <div className="mt-4 flex items-center gap-2">
+            <Btn type="button" busy={busy} onClick={() => void create()}>
+              Create
+            </Btn>
+            <button type="button" className={BUTTON} disabled={busy} onClick={onClose}>
+              Cancel
+            </button>
+          </div>
+        ) : null}
+      </Card>
+    </div>,
+    document.body,
   );
 }
 
@@ -498,34 +628,50 @@ function AddToShipmentCard({
   customerId: string;
   shipKey: string;
   busy: boolean;
-  onAdd: (shipmentId: string) => Promise<string | null>;
+  onAdd: (shipmentId: string, priorityId: string) => Promise<string | null>;
   onClose: () => void;
 }) {
   const [choices, setChoices] = useState<OpenShipmentChoice[] | null>(null);
+  const [priorities, setPriorities] = useState<ShipmentPriorityChoice[] | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [shipmentId, setShipmentId] = useState("");
+  const [priorityId, setPriorityId] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    void loadOpenShipments(customerId).then((result) => {
-      if (!alive) return;
-      if ("error" in result) {
-        setLoadErr(result.error);
-        setChoices([]);
-        return;
-      }
-      setChoices(result.filter((shipment) => shipment.ship_key === shipKey));
-    });
+    void Promise.all([loadOpenShipments(customerId), loadShipmentPriorities()]).then(
+      ([shipments, ranks]) => {
+        if (!alive) return;
+        if ("error" in shipments) {
+          setLoadErr(shipments.error);
+          setChoices([]);
+        } else {
+          setChoices(shipments.filter((shipment) => shipment.ship_key === shipKey));
+        }
+        if ("error" in ranks) {
+          setLoadErr(ranks.error);
+          setPriorities([]);
+        } else {
+          setPriorities(ranks);
+        }
+      },
+    );
     return () => {
       alive = false;
     };
   }, [customerId, shipKey]);
 
+  function chooseShipment(id: string) {
+    setShipmentId(id);
+    const shipment = (choices ?? []).find((row) => row.id === id);
+    setPriorityId(shipment?.priority_id || normalPriority(priorities ?? []));
+  }
+
   async function add() {
-    if (!shipmentId || busy) return;
+    if (!shipmentId || !priorityId || busy) return;
     setErr(null);
-    const message = await onAdd(shipmentId);
+    const message = await onAdd(shipmentId, priorityId);
     if (message) setErr(message);
   }
 
@@ -569,17 +715,20 @@ function AddToShipmentCard({
               aria-label="Shipment"
               className="w-full rounded border bg-white py-1 pr-6 pl-2"
               value={shipmentId}
-              onChange={setShipmentId}
+              onChange={chooseShipment}
               options={options}
             />
           </label>
         )}
+        {shipmentId && priorities?.length ? (
+          <PriorityField priorities={priorities} value={priorityId} onChange={setPriorityId} />
+        ) : null}
         {err ? (
           <DismissNote className="mt-3 text-xs text-red-700" onDismiss={() => setErr(null)}>
             {err}
           </DismissNote>
         ) : null}
-        {shipmentId ? (
+        {shipmentId && priorityId ? (
           <div className="mt-4 flex items-center gap-2">
             <Btn type="button" busy={busy} onClick={() => void add()}>
               Add

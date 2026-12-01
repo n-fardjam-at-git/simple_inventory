@@ -5,7 +5,7 @@ alwaysApply: false
 
 # Customer-shipment box list
 
-Reference: `src/app/(app)/customer-shipments/[id]/boxes/print/` (**Box list** in the **PRINT** bar on the Shipment details header). Data: `src/lib/customer-shipment-boxes.ts`. Page chrome: `src/components/print/PrintActions.tsx`. Staff who can open the shipment (admin, warehouse, sales rep).
+Reference: `src/app/(app)/customer-shipments/[id]/boxes/print/` (**Box list** in the **REPORTS** bar on the Shipment details header). Data: `src/lib/customer-shipment-boxes.ts`. Page chrome: `src/components/print/PrintActions.tsx`. Staff who can open the shipment (admin, warehouse, sales rep).
 
 When the user says **customer-shipment-boxes**, reuse this. It is not the pick list and it is not a stored list of boxes.
 

@@ -406,6 +406,11 @@ export async function saveShipmentHeader(shipmentId: string, formData: FormData)
     if (!allowed.includes(status)) return "Pick a status.";
     patch.status = status;
     patch.picker_id = blank(formData.get("picker_id"));
+    if (formData.has("priority_id")) {
+      const priorityId = blank(formData.get("priority_id"));
+      if (!priorityId) return "Pick a priority.";
+      patch.priority_id = priorityId;
+    }
   }
   const { error } = await supabase.from("customer_shipments").update(patch).eq("id", shipmentId);
   if (error) return error.message;

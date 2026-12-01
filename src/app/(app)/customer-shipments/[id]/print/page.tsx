@@ -266,6 +266,7 @@ export default async function ShipmentPickPrintPage({
                       <Field label="Shipment No" value={report.shipment_no} />
                       <Field label="Customer" value={report.customer} />
                       <Field label="Picker" value={report.picker} />
+                      <Field label="Priority" value={report.priority} />
                     </div>
                     <div className="space-y-0.5">
                       <Field label="Printed" value={<PrintDate label="" withTime />} />

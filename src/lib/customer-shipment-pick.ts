@@ -48,6 +48,8 @@ export type ShipmentPickReport = {
   customer: string;
   /** The picker named on the shipment. */
   picker: string | null;
+  /** Picking priority. Blank until the shipment has one. */
+  priority: string | null;
   ship_to: string[];
   bill_to: string[];
   lines: ShipmentPickLine[];
@@ -66,7 +68,7 @@ export async function loadShipmentPick(shipmentId: string): Promise<ShipmentPick
   const supabase = await createClient();
   const { data: shipment } = await supabase
     .from("customer_shipments")
-    .select("*, customers ( company_name )")
+    .select("*, customers ( company_name ), shipment_priorities ( name )")
     .eq("id", shipmentId)
     .maybeSingle();
   if (!shipment) return null;
@@ -205,6 +207,7 @@ export async function loadShipmentPick(shipmentId: string): Promise<ShipmentPick
     company: await getCompanyName(),
     customer: one<{ company_name: string }>(shipment.customers)?.company_name ?? "",
     picker: picker?.display_name?.trim() || null,
+    priority: one<{ name: string }>(shipment.shipment_priorities)?.name?.trim() || null,
     ship_to: addressLines(shipment as Record<string, unknown>, "ship"),
     bill_to: addressLines(shipment as Record<string, unknown>, "bill"),
     lines,

@@ -23,8 +23,12 @@ type Filters = {
   colorId: string;
   patternId: string;
   contentId: string;
-  priceStage: string;
+  /** Promo is on. It can be on together with Close-out. */
+  promo: boolean;
+  /** Close-out is on. It can be on together with Promo. */
+  closeOut: boolean;
   availability: string;
+  /** "1" active, "0" inactive, blank keeps both. */
   active: string;
 };
 
@@ -38,7 +42,8 @@ const EMPTY: Filters = {
   colorId: "",
   patternId: "",
   contentId: "",
-  priceStage: "",
+  promo: false,
+  closeOut: false,
   availability: "",
   active: "",
 };
@@ -61,7 +66,10 @@ function applyFilters(rows: Row[], f: Filters) {
     if (f.colorId && r.lots?.color_id !== f.colorId) return false;
     if (f.patternId && r.lots?.pattern_id !== f.patternId) return false;
     if (f.contentId && r.lots?.content_id !== f.contentId) return false;
-    if (f.priceStage && String(r.price_stage ?? 1) !== f.priceStage) return false;
+    const stages: number[] = [];
+    if (f.promo) stages.push(PRICE_STAGE.promo);
+    if (f.closeOut) stages.push(PRICE_STAGE.closeOut);
+    if (stages.length > 0 && !stages.includes(Number(r.price_stage ?? PRICE_STAGE.line))) return false;
     if (f.availability && (r.availability ?? "") !== f.availability) return false;
     if (f.active === "1" && !r.is_active) return false;
     if (f.active === "0" && r.is_active) return false;
@@ -70,6 +78,35 @@ function applyFilters(rows: Row[], f: Filters) {
 }
 
 const field = "w-full rounded border py-1 pr-6 pl-2";
+
+/** A radio that turns off when it is clicked again. Each one stands alone, so two can be on. */
+function ToggleRadio({
+  label,
+  checked,
+  onToggle,
+  className = "text-stone-800",
+}: {
+  label: string;
+  checked: boolean;
+  onToggle: () => void;
+  className?: string;
+}) {
+  return (
+    <label className={className}>
+      <input
+        type="radio"
+        className="mr-1"
+        checked={checked}
+        onClick={(event) => {
+          event.preventDefault();
+          onToggle();
+        }}
+        onChange={() => {}}
+      />
+      {label}
+    </label>
+  );
+}
 
 export function ProductsWorkspace({
   rows,
@@ -106,7 +143,9 @@ export function ProductsWorkspace({
   const [focusNonce, setFocusNonce] = useState(0);
 
   const filtered = useMemo(() => applyFilters(rows, applied), [rows, applied]);
-  const isFiltered = Object.values(applied).some((v) => v.trim());
+  const isFiltered = Object.values(applied).some((value) =>
+    typeof value === "boolean" ? value : value.trim() !== "",
+  );
   const nameEntered = Boolean(draft.name.trim());
   const orderedSeasons = sortSeasonsDesc(seasons);
   const nameOptions = useMemo(() => {
@@ -308,37 +347,38 @@ export function ProductsWorkspace({
           </label>
         </div>
         <div className="flex gap-2">
-          <label className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1">
             <span className="mb-1 block text-stone-500">Price stage</span>
-            <FilterClear onClear={() => setDraft((d) => ({ ...d, priceStage: "" }))}>
-              <ComboBox
-                allowEmpty
-                className={field}
-                value={draft.priceStage}
-                onChange={(id) => setDraft((d) => ({ ...d, priceStage: id }))}
-                options={[
-                  { id: String(PRICE_STAGE.line), label: priceStageLabel(PRICE_STAGE.line) },
-                  { id: String(PRICE_STAGE.promo), label: priceStageLabel(PRICE_STAGE.promo) },
-                  { id: String(PRICE_STAGE.closeOut), label: priceStageLabel(PRICE_STAGE.closeOut) },
-                ]}
+            <div className="flex flex-wrap gap-3 py-1 text-sm">
+              <ToggleRadio
+                label={priceStageLabel(PRICE_STAGE.promo)}
+                className="text-red-700"
+                checked={draft.promo}
+                onToggle={() => setDraft((d) => ({ ...d, promo: !d.promo }))}
               />
-            </FilterClear>
-          </label>
-          <label className="min-w-0 flex-1">
+              <ToggleRadio
+                label={priceStageLabel(PRICE_STAGE.closeOut)}
+                className="text-red-700"
+                checked={draft.closeOut}
+                onToggle={() => setDraft((d) => ({ ...d, closeOut: !d.closeOut }))}
+              />
+            </div>
+          </div>
+          <div className="min-w-0 flex-1">
             <span className="mb-1 block text-stone-500">Active</span>
-            <FilterClear onClear={() => setDraft((d) => ({ ...d, active: "" }))}>
-              <ComboBox
-                allowEmpty
-                className={field}
-                value={draft.active}
-                onChange={(id) => setDraft((d) => ({ ...d, active: id }))}
-                options={[
-                  { id: "1", label: "Active" },
-                  { id: "0", label: "Inactive" },
-                ]}
+            <div className="flex flex-wrap gap-3 py-1 text-sm">
+              <ToggleRadio
+                label="Active"
+                checked={draft.active === "1"}
+                onToggle={() => setDraft((d) => ({ ...d, active: d.active === "1" ? "" : "1" }))}
               />
-            </FilterClear>
-          </label>
+              <ToggleRadio
+                label="Inactive"
+                checked={draft.active === "0"}
+                onToggle={() => setDraft((d) => ({ ...d, active: d.active === "0" ? "" : "0" }))}
+              />
+            </div>
+          </div>
         </div>
         <div>
           <span className="mb-1 block text-stone-500">Availability</span>

@@ -5,7 +5,7 @@ alwaysApply: false
 
 # Customer-shipment packing list
 
-Reference: `src/app/(app)/customer-shipments/[id]/packing/print/` (**Packing list** in the **PRINT** bar on the Shipment details header). Data: `src/lib/customer-shipment-packing.ts`. Page chrome: `src/components/print/PrintActions.tsx` (`repeatPageHead`, `marginPageNumbers`). Staff who can open the shipment (admin, warehouse, sales rep).
+Reference: `src/app/(app)/customer-shipments/[id]/packing/print/` (**Packing list** in the **REPORTS** bar on the Shipment details header). Data: `src/lib/customer-shipment-packing.ts`. Page chrome: `src/components/print/PrintActions.tsx` (`repeatPageHead`, `marginPageNumbers`). Staff who can open the shipment (admin, warehouse, sales rep).
 
 When the user says **customer-shipment-packing**, reuse this. It is the priced sheet attached to **box 1**. It is not the pick list and not the blank box list.
 

@@ -33,6 +33,12 @@ export type CustomerShipmentRow = {
   status: string;
   /** Order numbers on this shipment, low to high. */
   orders: number[];
+  priority_id: string | null;
+  priority: string | null;
+  /** Lower ships first. A blank priority sorts last. */
+  priority_sort: number | null;
+  /** Soonest Deliver by on the orders of this shipment. */
+  deliver_by: string | null;
   terms: string | null;
   shipping_method: string | null;
   sales_rep: string | null;
@@ -62,6 +68,7 @@ export function CustomerShipmentsTable({
   lines,
   focusId = null,
   canWrite,
+  priorities,
   pickers,
   onOpen,
 }: {
@@ -70,6 +77,7 @@ export function CustomerShipmentsTable({
   focusId?: string | null;
   /** Admin and warehouse. A sales rep only reads. */
   canWrite: boolean;
+  priorities: { id: string; name: string }[];
   pickers: ShipmentPicker[];
   onOpen: (id: string) => void;
 }) {
@@ -118,6 +126,7 @@ export function CustomerShipmentsTable({
                 <th>Date</th>
                 <th>Customer</th>
                 <th>Orders</th>
+                <th>Priority</th>
                 <th>Status</th>
                 <th>Shipped</th>
               </tr>
@@ -148,6 +157,7 @@ export function CustomerShipmentsTable({
         <ShipmentEditCard
           key={selected.id}
           shipment={selected}
+          priorities={priorities}
           pickers={pickers}
           onClose={() => setEditing(false)}
         />
@@ -178,6 +188,7 @@ function ShipmentRow({ row }: { row: CustomerShipmentRow }) {
       <td className="tabular-nums">{row.created_date ?? "—"}</td>
       <td>{row.customer}</td>
       <td className="tabular-nums">{row.orders.length ? row.orders.join(", ") : "—"}</td>
+      <td>{row.priority || "—"}</td>
       <td>{shipmentStatusLabel(row.status)}</td>
       <td className="tabular-nums">{row.date_shipped ?? "—"}</td>
     </SelectableRow>
@@ -233,13 +244,14 @@ function ShipmentDetailsPanel({
               </button>
               <div className="inline-flex h-[34px] items-stretch overflow-hidden rounded-[10px] border border-[#F5A024] bg-white">
                 <span className="flex items-center bg-[#F5A024] px-3 text-sm font-semibold tracking-wide text-white">
-                  PRINT
+                  REPORTS
                 </span>
                 {(
                   [
                     [`/customer-shipments/${shipment.id}/print`, "Pick list", "Pick list for this shipment"],
                     [`/customer-shipments/${shipment.id}/boxes/print`, "Box list", "Blank box list for the packers"],
                     [`/customer-shipments/${shipment.id}/packing/print`, "Packing list", "Packing list for this shipment"],
+                    [`/customer-shipments/${shipment.id}/invoice/print`, "Invoice", "Invoice for this shipment"],
                   ] as const
                 ).map(([href, label, title]) => (
                   <Link
@@ -321,6 +333,8 @@ function ShipmentDetailsPanel({
             <Section title="Terms and shipping" cols={2}>
               <Fact label="Terms" value={shipment.terms || "—"} />
               <Fact label="Shipping method" value={shipment.shipping_method || "—"} />
+              <Fact label="Priority" value={shipment.priority || "—"} />
+              <Fact label="Deliver by" value={shipment.deliver_by || "—"} />
             </Section>
             <div className="grid grid-cols-2 gap-2">
               <Address title="Ship to" lines={shipment.ship_to} />
@@ -426,10 +440,12 @@ function ShipCard({ shipment, onClose }: { shipment: CustomerShipmentRow; onClos
  */
 function ShipmentEditCard({
   shipment,
+  priorities,
   pickers,
   onClose,
 }: {
   shipment: CustomerShipmentRow;
+  priorities: { id: string; name: string }[];
   pickers: ShipmentPicker[];
   onClose: () => void;
 }) {
@@ -437,12 +453,14 @@ function ShipmentEditCard({
   const open = isOpenShipment(shipment.status);
   const initial = {
     status: shipment.status,
+    priorityId: shipment.priority_id ?? "",
     pickerId: shipment.picker_id ?? "",
     trackingNo: shipment.tracking_no ?? "",
     sageInvoiceNo: shipment.sage_invoice_no ?? "",
     notes: shipment.notes ?? "",
   };
   const [status, setStatus] = useState(initial.status);
+  const [priorityId, setPriorityId] = useState(initial.priorityId);
   const [pickerId, setPickerId] = useState(initial.pickerId);
   const [trackingNo, setTrackingNo] = useState(initial.trackingNo);
   const [sageInvoiceNo, setSageInvoiceNo] = useState(initial.sageInvoiceNo);
@@ -453,7 +471,8 @@ function ShipmentEditCard({
     trackingNo !== initial.trackingNo ||
     sageInvoiceNo !== initial.sageInvoiceNo ||
     notes !== initial.notes ||
-    (open && (status !== initial.status || pickerId !== initial.pickerId));
+    (open &&
+      (status !== initial.status || priorityId !== initial.priorityId || pickerId !== initial.pickerId));
   /** A picker who is no longer admin or warehouse stays on the list for this shipment. */
   const pickerOptions =
     !initial.pickerId || pickers.some((person) => person.id === initial.pickerId)
@@ -471,6 +490,7 @@ function ShipmentEditCard({
     }
     const formData = new FormData();
     formData.set("status", status);
+    if (open) formData.set("priority_id", priorityId);
     formData.set("picker_id", pickerId);
     formData.set("tracking_no", trackingNo);
     formData.set("sage_invoice_no", sageInvoiceNo);
@@ -525,6 +545,17 @@ function ShipmentEditCard({
                   ))}
                   <option value="canceled">{shipmentStatusLabel("canceled")}</option>
                 </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-stone-500">Priority</span>
+                <ComboBox
+                  placeholder="Priority"
+                  aria-label="Priority"
+                  className={FIELD}
+                  value={priorityId}
+                  onChange={setPriorityId}
+                  options={priorities.map((priority) => ({ id: priority.id, label: priority.name }))}
+                />
               </label>
               <label className="block">
                 <span className="mb-1 block text-xs text-stone-500">Picker</span>

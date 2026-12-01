@@ -5,7 +5,7 @@ alwaysApply: false
 
 # Customer-shipment pick list
 
-Reference: `src/app/(app)/customer-shipments/[id]/print/` (**Pick list** in the **PRINT** bar on the Shipment details header). Data: `src/lib/customer-shipment-pick.ts`. Page chrome: `src/components/print/PrintActions.tsx` (`repeatPageHead`). Staff who can open the shipment (admin, warehouse, sales rep).
+Reference: `src/app/(app)/customer-shipments/[id]/print/` (**Pick list** in the **REPORTS** bar on the Shipment details header). Data: `src/lib/customer-shipment-pick.ts`. Page chrome: `src/components/print/PrintActions.tsx` (`repeatPageHead`). Staff who can open the shipment (admin, warehouse, sales rep).
 
 When the user says **customer-shipment-pick**, reuse this instead of the customer-order report or the in-browser **Pick list** page.
 
@@ -19,7 +19,7 @@ When the user says **customer-shipment-pick**, reuse this instead of the custome
 
 ## Shipment box
 
-Two columns. Left: shipment number, customer, picker (the picker named on the shipment; a blank is a dash). Right: **Printed** (this computer's date and time, `MM/DD/YYYY h:mm AM`, not saved) and **Printed by** (the login's name). Under a thin rule, **Ship to** and **Bill to** side by side, each with the customer name over the snapshot address lines. No prices, terms, tracking, or notes.
+Two columns. Left: shipment number, customer, picker (the picker named on the shipment; a blank is a dash), and priority (a blank is a dash). Right: **Printed** (this computer's date and time, `MM/DD/YYYY h:mm AM`, not saved) and **Printed by** (the login's name). Under a thin rule, **Ship to** and **Bill to** side by side, each with the customer name over the snapshot address lines. No prices, terms, tracking, or notes.
 
 ## Body
 

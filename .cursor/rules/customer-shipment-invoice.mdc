@@ -1,0 +1,34 @@
+---
+description: Customer-shipment invoice — letter summary of one shipment, totaled by product and price.
+alwaysApply: false
+---
+
+# Customer-shipment invoice
+
+Reference: `src/app/(app)/customer-shipments/[id]/invoice/print/` (**Invoice** in the **REPORTS** bar on the Shipment details header). Data: `src/lib/customer-shipment-invoice-load.ts`. The row shape and the description live in `src/lib/customer-shipment-invoice.ts`, which the PDF can import. Page chrome: `src/components/print/PrintActions.tsx` (`repeatPageHead`, `marginPageNumbers`). Staff who can open the shipment (admin, warehouse, sales rep).
+
+When the user says **customer-shipment-invoice**, reuse this. It is the summary. It is not the packing list and not the pick list.
+
+## Paper and chrome
+
+- US letter **portrait 8.5×11**, **0.5in** margins (0.65in at the bottom for the page number). New tab with **Print**, **Save PDF**, and **Close**. That tab has no app header and no menu. The print dialog does not open by itself. **Save PDF** (`SaveInvoicePdfButton`, `src/lib/customer-shipment-invoice-pdf.ts`) downloads the same sheet. No database write, so no Working…. A failure shows a `DismissNote`. Change the print page and the PDF together.
+- **Page 1:** company name centered, then **Date shipped** (the shipment's date, `MM/DD/YYYY`; a blank is a dash), right-aligned, then **Invoice {n}** and the customer. The date prints on page 1 only.
+- **Later pages:** **Invoice {n}** and the customer.
+- **Page numbers** print in the bottom-right margin as **Page {n} of {total}**.
+- The page title, and the Save as PDF name, is **Invoice {n} - {safe customer name}**.
+
+## Shipment box
+
+Two columns. Left: customer, terms, shipping method, and the orders on this shipment (order number, and **PO {n}** when that order has one). Right: shipment number, and **Sage invoice** when the shipment has one. Under a thin rule, **Ship to** and **Bill to** side by side, each with the customer name over the snapshot address lines.
+
+## Body
+
+- Columns: **Qty**, **Description**, **Price**, **Extended**.
+- One row per product and full unit price. Quantities on this shipment are added. Extended is that quantity times the price.
+- The description is the product name, the brand, and the item, joined with **·**, then **Large size** when that price includes a size extra. A blank brand or item is left out. A plain price and a large-size price are separate rows even when the dollars match. A size extra counts only when the shipment's full unit price is still the order line price plus that extra.
+- Sort merchandise by item, then name, then price, with the plain price before **Large size**. A blank item is last.
+- Freight and surcharge follow, under **Charges** when the shipment also has merchandise. A charge description is the product name. Freight quantity is 1. Sorted by type, then name, then price.
+- No rows: **Nothing on this shipment.**
+- **Summary**, the same rows as the packing list: one row per item (units and amount), **Total quantity**, **Surcharges**, **Freight**, **Grand total**. The math is `summarizeOrder`.
+
+Do not switch this report to landscape unless asked.
