@@ -100,6 +100,27 @@ export function ComboBox({
   const [text, setText] = useState(() => shownText(options, id, allowAny));
   const lastSynced = useRef(id);
   const inputRef = useRef<HTMLInputElement>(null);
+  const hideListTimer = useRef<number | null>(null);
+  // The suggestion list stays out of the page until the box is used. While it is
+  // mounted, Chrome gives it a hit area that covers the controls above the box.
+  const [listOn, setListOn] = useState(false);
+
+  function showList() {
+    if (hideListTimer.current != null) {
+      window.clearTimeout(hideListTimer.current);
+      hideListTimer.current = null;
+    }
+    setListOn(true);
+  }
+
+  function scheduleHideList() {
+    if (hideListTimer.current != null) window.clearTimeout(hideListTimer.current);
+    // Leave the list mounted briefly so a click on a suggestion still lands.
+    hideListTimer.current = window.setTimeout(() => {
+      hideListTimer.current = null;
+      if (document.activeElement !== inputRef.current) setListOn(false);
+    }, 200);
+  }
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const idRef = useRef(id);
@@ -120,6 +141,12 @@ export function ComboBox({
   useEffect(() => {
     inputRef.current?.setCustomValidity(invalid ? REJECT_MSG : "");
   }, [invalid]);
+
+  useEffect(() => {
+    return () => {
+      if (hideListTimer.current != null) window.clearTimeout(hideListTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     const el = inputRef.current;
@@ -181,11 +208,13 @@ export function ComboBox({
   const padRight = clearable && !/\bpr-/.test(className) ? "1.5rem" : undefined;
 
   return (
-    <div className={stretch ? "relative block w-full" : "relative inline-block max-w-full"}>
+    <div
+      className={`${stretch ? "relative block w-full" : "relative inline-block max-w-full"} ${listOn ? "" : "overflow-hidden"}`}
+    >
       {name ? <input type="hidden" name={name} value={id} /> : null}
       <input
         ref={inputRef}
-        list={listId}
+        list={listOn ? listId : undefined}
         value={text}
         autoFocus={autoFocus}
         placeholder={placeholder}
@@ -227,7 +256,10 @@ export function ComboBox({
           }
           onKeyDown?.(e);
         }}
+        onPointerDown={showList}
+        onFocus={showList}
         onBlur={(e) => {
+          scheduleHideList();
           const msg = validityMessage(options, e.target.value, emptyOk, allowAny);
           if (msg) revertShown(e.target);
           else {
@@ -256,11 +288,13 @@ export function ComboBox({
           ×
         </button>
       ) : null}
-      <datalist id={listId}>
-        {options.map((o) => (
-          <option key={o.id} value={o.label} />
-        ))}
-      </datalist>
+      {listOn ? (
+        <datalist id={listId}>
+          {options.map((o) => (
+            <option key={o.id} value={o.label} />
+          ))}
+        </datalist>
+      ) : null}
     </div>
   );
 }

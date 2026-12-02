@@ -71,6 +71,38 @@ export async function loadProductMatrix(productId: string) {
   return { product, sizes, drops, cells };
 }
 
+export type OpenCutting = { orderNum: number; arrivalDate: string };
+
+/** Open cutting lines for these products, soonest arrival first. A shared date uses the lower cutting number. */
+export async function loadOpenCuttingsByProduct(productIds: string[]) {
+  const cuttingsByProduct = new Map<string, OpenCutting[]>();
+  if (!productIds.length) return cuttingsByProduct;
+  const supabase = await createClient();
+  const { data: openLines } = await supabase
+    .from("cutting_order_products")
+    .select("product_id, status, cutting_orders ( order_num, arrival_date )")
+    .in("product_id", productIds)
+    .eq("status", true);
+
+  for (const line of openLines ?? []) {
+    if (!cuttingStatusOpen(line.status)) continue;
+    const order = (Array.isArray(line.cutting_orders) ? line.cutting_orders[0] : line.cutting_orders) as {
+      order_num: number;
+      arrival_date: string | null;
+    } | null;
+    if (!order || order.order_num == null) continue;
+    const arrivalDate = order.arrival_date ? String(order.arrival_date).slice(0, 10) : "";
+    const list = cuttingsByProduct.get(line.product_id) ?? [];
+    if (list.some((c) => c.orderNum === order.order_num)) continue;
+    list.push({ orderNum: order.order_num, arrivalDate });
+    cuttingsByProduct.set(line.product_id, list);
+  }
+  for (const list of cuttingsByProduct.values()) {
+    list.sort((a, b) => a.arrivalDate.localeCompare(b.arrivalDate) || a.orderNum - b.orderNum);
+  }
+  return cuttingsByProduct;
+}
+
 export async function loadInventoryBoards() {
   const supabase = await createClient();
   const { data: products } = await supabase
@@ -144,34 +176,7 @@ export async function loadInventoryBoards() {
     imagesByProduct.set(row.product_id, list);
   }
 
-  const { data: openLines } = await supabase
-    .from("cutting_order_products")
-    .select("product_id, status, cutting_orders ( order_num, arrival_date )")
-    .in("product_id", ids)
-    .eq("status", true);
-
-  const cuttingsByProduct = new Map<
-    string,
-    { orderNum: number; arrivalDate: string }[]
-  >();
-  for (const line of openLines ?? []) {
-    if (!cuttingStatusOpen(line.status)) continue;
-    const order = rel<{ order_num: number; arrival_date: string | null }>(
-      line.cutting_orders,
-    );
-    if (!order || order.order_num == null) continue;
-    const arrivalDate = order.arrival_date ? String(order.arrival_date).slice(0, 10) : "";
-    const list = cuttingsByProduct.get(line.product_id) ?? [];
-    if (list.some((c) => c.orderNum === order.order_num)) continue;
-    list.push({ orderNum: order.order_num, arrivalDate });
-    cuttingsByProduct.set(line.product_id, list);
-  }
-  for (const list of cuttingsByProduct.values()) {
-    list.sort(
-      (a, b) =>
-        a.arrivalDate.localeCompare(b.arrivalDate) || a.orderNum - b.orderNum,
-    );
-  }
+  const cuttingsByProduct = await loadOpenCuttingsByProduct(ids);
 
   return ordered.map((product) => {
     const sizes = (pSizes ?? [])

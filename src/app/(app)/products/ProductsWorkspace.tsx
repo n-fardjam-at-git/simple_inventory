@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ComboBox } from "@/components/ComboBox";
+import { ToggleRadio } from "@/components/ToggleRadio";
 import { AvailabilityPicker } from "@/components/AvailabilityPicker";
 import { sortSeasonsDesc, type SeasonRow } from "@/lib/season";
 import { PRICE_STAGE, priceStageLabel, productTitle } from "@/lib/product-type";
@@ -28,11 +29,12 @@ type Filters = {
   /** Close-out is on. It can be on together with Promo. */
   closeOut: boolean;
   availability: string;
-  /** "1" active, "0" inactive, blank keeps both. */
+  /** "1" active, "0" inactive, blank keeps both. The list opens on "1". */
   active: string;
 };
 
-const EMPTY: Filters = {
+/** The list opens here. Reset returns here. */
+const BASE: Filters = {
   name: "",
   collectionId: "",
   brandId: "",
@@ -45,8 +47,15 @@ const EMPTY: Filters = {
   promo: false,
   closeOut: false,
   availability: "",
-  active: "",
+  active: "1",
 };
+
+function narrowed(applied: Filters) {
+  return (Object.entries(applied) as [keyof Filters, Filters[keyof Filters]][]).some(([key, value]) => {
+    if (key === "active") return value !== "1";
+    return typeof value === "boolean" ? value : value.trim() !== "";
+  });
+}
 
 function contains(hay: string | null | undefined, needle: string) {
   const q = needle.trim().toLocaleLowerCase("en");
@@ -79,35 +88,6 @@ function applyFilters(rows: Row[], f: Filters) {
 
 const field = "w-full rounded border py-1 pr-6 pl-2";
 
-/** A radio that turns off when it is clicked again. Each one stands alone, so two can be on. */
-function ToggleRadio({
-  label,
-  checked,
-  onToggle,
-  className = "text-stone-800",
-}: {
-  label: string;
-  checked: boolean;
-  onToggle: () => void;
-  className?: string;
-}) {
-  return (
-    <label className={className}>
-      <input
-        type="radio"
-        className="mr-1"
-        checked={checked}
-        onClick={(event) => {
-          event.preventDefault();
-          onToggle();
-        }}
-        onChange={() => {}}
-      />
-      {label}
-    </label>
-  );
-}
-
 export function ProductsWorkspace({
   rows,
   canEdit,
@@ -136,16 +116,14 @@ export function ProductsWorkspace({
   templates?: ProductTemplateOption[];
 }) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<Filters>(EMPTY);
-  const [applied, setApplied] = useState<Filters>(EMPTY);
+  const [draft, setDraft] = useState<Filters>(BASE);
+  const [applied, setApplied] = useState<Filters>(BASE);
   const [comboKey, setComboKey] = useState(0);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
 
   const filtered = useMemo(() => applyFilters(rows, applied), [rows, applied]);
-  const isFiltered = Object.values(applied).some((value) =>
-    typeof value === "boolean" ? value : value.trim() !== "",
-  );
+  const isFiltered = narrowed(applied);
   const nameEntered = Boolean(draft.name.trim());
   const orderedSeasons = sortSeasonsDesc(seasons);
   const nameOptions = useMemo(() => {
@@ -175,8 +153,8 @@ export function ProductsWorkspace({
   ).map((model) => ({ id: model.id, label: model.name }));
 
   function reset() {
-    setDraft(EMPTY);
-    setApplied(EMPTY);
+    setDraft(BASE);
+    setApplied(BASE);
     setComboKey((n) => n + 1);
   }
 
@@ -346,7 +324,7 @@ export function ProductsWorkspace({
             </FilterClear>
           </label>
         </div>
-        <div className="flex gap-2">
+        <div className="relative z-20 flex gap-2">
           <div className="min-w-0 flex-1">
             <span className="mb-1 block text-stone-500">Price stage</span>
             <div className="flex flex-wrap gap-3 py-1 text-sm">
@@ -380,7 +358,7 @@ export function ProductsWorkspace({
             </div>
           </div>
         </div>
-        <div>
+        <div className="relative z-0">
           <span className="mb-1 block text-stone-500">Availability</span>
           <FilterClear onClear={() => setDraft((d) => ({ ...d, availability: "" }))}>
             <AvailabilityPicker

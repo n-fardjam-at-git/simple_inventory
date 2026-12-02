@@ -38,6 +38,12 @@ const GROUPS: { label: string; links: NavLink[] }[] = [
         label: "Customer shipments",
         roles: ["admin", "warehouse", "sales_rep"],
       },
+      {
+        href: "/picking-board",
+        label: "Picking & shipment Board",
+        roles: ["admin", "warehouse", "sales_rep"],
+        newTab: true,
+      },
     ],
   },
   {
@@ -91,7 +97,7 @@ function forRole(link: NavLink, role: Role, counts: { packing: number; drafts: n
       : link.href === "/draft-orders" && counts.drafts > 0
         ? counts.drafts
         : undefined;
-  return { href: link.href, label: link.label, badge, pickList: link.pickList };
+  return { href: link.href, label: link.label, badge, pickList: link.pickList, newTab: link.newTab };
 }
 
 export function AppShell({

@@ -72,7 +72,7 @@ export function DockedFilterPanel({
             : "left-0 shadow-[8px_0_24px_rgba(0,0,0,0.12)]"
         } ${
           open
-            ? "translate-x-0"
+            ? ""
             : fromRight
               ? "pointer-events-none translate-x-full"
               : "pointer-events-none -translate-x-full"

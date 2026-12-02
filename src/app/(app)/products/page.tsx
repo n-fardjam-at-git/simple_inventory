@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth";
 import { productImageUrl } from "@/lib/product-images";
+import { loadOpenCuttingsByProduct } from "@/lib/products";
 import { asSeasonRows } from "@/lib/season";
 import { ProductsWorkspace } from "./ProductsWorkspace";
 
@@ -42,6 +43,7 @@ export default async function ProductsPage({
         .in("product_id", ids)
         .order("sort_order")
     : { data: [] };
+  const cuttingsByProduct = await loadOpenCuttingsByProduct(ids);
   const imagesByProduct = new Map<string, { src: string; thumb: string }[]>();
   for (const row of imageRows ?? []) {
     const src = productImageUrl(row.src_path);
@@ -93,6 +95,7 @@ export default async function ProductsPage({
       };
     })(),
     images: imagesByProduct.get(p.id) ?? [],
+    openCuttings: cuttingsByProduct.get(p.id) ?? [],
   }));
 
   const { data: templateRows } = await supabase

@@ -269,10 +269,11 @@ function ShipmentDetailsPanel({
               {canWrite && open ? (
                 <button
                   type="button"
-                  className="rounded border border-stone-300 px-2 py-1 text-xs hover:bg-stone-100"
+                  className="relative h-[34px] overflow-hidden rounded-lg border border-[#FDE68A]/60 bg-[linear-gradient(135deg,#F59E0B,#D97706)] px-3 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(217,119,6,0.28)]"
                   onClick={onShip}
                 >
-                  Ship
+                  <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                  <span className="relative">Ship</span>
                 </button>
               ) : null}
               {canWrite ? (

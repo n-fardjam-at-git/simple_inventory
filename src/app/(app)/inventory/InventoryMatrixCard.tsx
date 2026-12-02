@@ -5,6 +5,7 @@ import { QtyMatrix, type Cell, type MatrixDrop, type MatrixSize } from "@/compon
 import { ProductThumb } from "@/components/ProductThumb";
 import { SelectableRow, RowButtons, useList, useListRow } from "@/components/list/ListTable";
 import { isSpecialPriceStage, priceStageLabel } from "@/lib/product-type";
+import { OpenCuttings } from "@/components/OpenCuttings";
 import { saveInventoryMatrix } from "./actions";
 
 export type InventoryBoard = {
@@ -119,22 +120,7 @@ export function InventoryMatrixCard({
         {availability ? (
           <p className="text-xs font-light leading-tight text-stone-500">{availability}</p>
         ) : null}
-        {openCuttings.length ? (
-          <label className="mt-1 flex items-center gap-1 text-xs font-light text-stone-500">
-            Open cuttings
-            <select
-              className="min-w-0 rounded border border-stone-300 bg-white px-1 py-0.5 text-xs tabular-nums text-stone-700"
-              defaultValue={String(openCuttings[0].orderNum)}
-              aria-label="Open cuttings"
-            >
-              {openCuttings.map((c) => (
-                <option key={c.orderNum} value={c.orderNum}>
-                  {c.arrivalDate ? `${c.arrivalDate} • ${c.orderNum}` : String(c.orderNum)}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
+        <OpenCuttings cuttings={openCuttings} />
       </td>
       <td className="w-[70%] pr-3">
         {editing ? (

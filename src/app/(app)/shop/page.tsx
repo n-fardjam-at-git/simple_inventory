@@ -43,7 +43,7 @@ export default async function ShopPage() {
   const { data: products } = await supabase
     .from("products")
     .select(
-      "id, name, standard_price, availability, lots ( brands ( name ), colors ( name ), patterns ( name ), contents ( name ) ), models ( items ( name ) )",
+      "id, name, standard_price, price_stage, availability, collection_id, collections ( name ), lots ( lot_no, brand_id, color_id, pattern_id, content_id, brands ( name ), colors ( name ), patterns ( name ), contents ( name ) ), models ( id, name, item_id, items ( name ) )",
     )
     .eq("type", 1)
     .eq("is_active", true)
@@ -67,21 +67,43 @@ export default async function ShopPage() {
   }
   const catalog: ShopProduct[] = (products ?? []).map((product) => {
     const lot = one(product.lots) as {
+      lot_no: string | null;
+      brand_id: string | null;
+      color_id: string | null;
+      pattern_id: string | null;
+      content_id: string | null;
       brands: Named | Named[] | null;
       colors: Named | Named[] | null;
       patterns: Named | Named[] | null;
       contents: Named | Named[] | null;
     } | null;
-    const model = one(product.models) as { items: Named | Named[] | null } | null;
+    const model = one(product.models) as {
+      id: string;
+      name: string | null;
+      item_id: string | null;
+      items: Named | Named[] | null;
+    } | null;
+    const collection = one(product.collections) as Named | null;
     const nameOf = (value: Named | Named[] | null | undefined) => one(value)?.name?.trim() || null;
     return {
       id: product.id,
       name: product.name?.trim() || "Product",
       price: Number(product.standard_price ?? 0),
+      priceStage: Number(product.price_stage ?? 1),
+      collectionId: (product.collection_id as string | null) ?? null,
+      collectionName: collection?.name?.trim() || null,
+      brandId: lot?.brand_id ?? null,
       brand: nameOf(lot?.brands),
+      itemId: model?.item_id ?? null,
       item: nameOf(model?.items),
-      pattern: nameOf(lot?.patterns),
+      modelId: model?.id ?? null,
+      modelName: model?.name?.trim() || null,
+      lotNo: lot?.lot_no?.trim() || null,
+      colorId: lot?.color_id ?? null,
       color: nameOf(lot?.colors),
+      patternId: lot?.pattern_id ?? null,
+      pattern: nameOf(lot?.patterns),
+      contentId: lot?.content_id ?? null,
       content: nameOf(lot?.contents),
       availability: product.availability?.trim() || null,
       images: imagesByProduct.get(product.id) ?? [],

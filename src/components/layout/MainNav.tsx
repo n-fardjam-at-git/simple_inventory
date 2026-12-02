@@ -12,6 +12,8 @@ export type NavLinkItem = {
   badge?: number;
   /** The pick-list count kept in this browser. */
   pickList?: boolean;
+  /** Opens in a new tab and leaves this one as it is. */
+  newTab?: boolean;
 };
 
 export type NavEntry =
@@ -77,6 +79,8 @@ export function MainNav({ entries, userId }: { entries: NavEntry[]; userId: stri
             <Link
               key={entry.item.href}
               href={entry.item.href}
+              target={entry.item.newTab ? "_blank" : undefined}
+              rel={entry.item.newTab ? "noreferrer" : undefined}
               className={`${ITEM} ${current ? "bg-stone-100 font-medium text-stone-900" : ""}`}
               aria-current={current ? "page" : undefined}
             >
@@ -114,6 +118,8 @@ export function MainNav({ entries, userId }: { entries: NavEntry[]; userId: stri
                     <Link
                       key={item.href}
                       href={item.href}
+                      target={item.newTab ? "_blank" : undefined}
+                      rel={item.newTab ? "noreferrer" : undefined}
                       className={`flex items-center px-3 py-1.5 text-sm hover:bg-stone-100 ${
                         here ? "bg-stone-100 font-medium text-stone-900" : "text-stone-700"
                       }`}

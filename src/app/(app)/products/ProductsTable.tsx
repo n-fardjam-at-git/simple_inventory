@@ -11,7 +11,9 @@ import { deleteProduct, updateProductRow } from "@/app/(app)/products/actions";
 import { toSentenceCase } from "@/lib/text-case";
 import { NumericInput } from "@/components/NumericInput";
 import type { ProductTemplateOption } from "./SaveAsTemplatePopup";
+import { OpenCuttings } from "@/components/OpenCuttings";
 import { ProductThumb, type ProductPhoto } from "@/components/ProductThumb";
+import type { OpenCutting } from "@/lib/products";
 import { ProductEditPopup } from "./ProductEditPopup";
 
 export type Row = {
@@ -43,6 +45,7 @@ export type Row = {
     items: { name: string } | null;
   } | null;
   images?: ProductPhoto[];
+  openCuttings?: OpenCutting[];
 };
 
 export function ProductsTable({
@@ -196,6 +199,7 @@ function MerchRow({
               {row.is_active ? "Active" : "Inactive"}
               {row.availability ? ` · ${row.availability}` : null}
             </p>
+            <OpenCuttings cuttings={row.openCuttings ?? []} />
             {err ? <DismissNote onDismiss={() => setErr(null)}>{err}</DismissNote> : null}
           </div>
         </div>

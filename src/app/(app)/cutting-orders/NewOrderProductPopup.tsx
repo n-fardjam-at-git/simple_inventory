@@ -175,7 +175,7 @@ export function NewOrderProductPopup({
           <p className="mb-1 text-stone-500">Price stage</p>
           <PriceStageRadios value={priceStage} onChange={setPriceStage} />
         </div>
-        <div>
+        <div className="relative z-0">
           <p className="mb-1 text-stone-500">Availability</p>
           <AvailabilityPicker seasons={seasons} value={availability} onChange={setAvailability} />
         </div>
