@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { ONLINE_BY_SALES_REP, SHIP_AT_ONCE, shipmentMethodLabel } from "@/lib/customer-order";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -259,7 +259,7 @@ export async function deleteProposal(id: string) {
 }
 
 export async function acceptOrderRequest(id: string) {
-  await requireRoles(["admin", "warehouse"]);
+  enforceDuty(await requireRoles(["admin", "warehouse"]), "sales", "edit");
   const supabase = await createClient();
   const { error } = await supabase.rpc("accept_customer_order_request", { p_request_id: id });
   if (error) return error.message;
@@ -273,7 +273,7 @@ export async function saveOrderHandling(
   shipmentMethodId: string,
   salesRepId: string,
 ) {
-  await requireRoles(["admin", "warehouse", "sales_rep"]);
+  enforceDuty(await requireRoles(["admin", "warehouse", "sales_rep"]), "sales", "edit");
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_order_request_handling", {
     p_request_id: id,
@@ -287,7 +287,7 @@ export async function saveOrderHandling(
 }
 
 export async function saveStaffReply(id: string, reply: string) {
-  await requireRoles(["admin", "warehouse", "sales_rep"]);
+  enforceDuty(await requireRoles(["admin", "warehouse", "sales_rep"]), "sales", "edit");
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_order_request_staff_reply", {
     p_request_id: id,
@@ -299,7 +299,7 @@ export async function saveStaffReply(id: string, reply: string) {
 }
 
 export async function returnOrderRequest(id: string) {
-  await requireRoles(["admin", "warehouse"]);
+  enforceDuty(await requireRoles(["admin", "warehouse"]), "sales", "edit");
   const supabase = await createClient();
   const { error } = await supabase.rpc("return_customer_order_request", { p_request_id: id });
   if (error) return error.message;

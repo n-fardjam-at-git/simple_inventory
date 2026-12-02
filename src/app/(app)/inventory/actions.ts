@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { enforceDuty, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { parseCellFields } from "@/lib/products";
 
 export async function saveInventoryMatrix(productId: string, formData: FormData) {
+  enforceDuty(await requireUser(), "stock", "edit");
   const supabase = await createClient();
   const next = parseCellFields(formData, "inv");
   const { data: current } = await supabase

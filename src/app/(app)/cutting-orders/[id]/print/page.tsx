@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { loadCuttingOrderReport } from "@/lib/cutting-order-report";
 import { isNoDropAxis } from "@/lib/size-code";
@@ -26,6 +26,7 @@ export default async function CuttingOrderPrintPage({
 }) {
   const { id } = await params;
   const profile = await requireRoles(["admin", "warehouse", "vendor"]);
+  enforceDuty(profile, "production");
   if (profile.role === "vendor") {
     const supabase = await createClient();
     const { data } = await supabase

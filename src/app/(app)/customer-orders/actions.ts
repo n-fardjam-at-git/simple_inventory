@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getProfile } from "@/lib/auth";
+import { dutyAllows, getProfile } from "@/lib/auth";
 import { LINE_STATUS, parseCommissionPercent, SHIP_AT_ONCE, shipmentMethodLabel, WORKFLOW_STATUS } from "@/lib/customer-order";
 import { PRODUCT_TYPE } from "@/lib/product-type";
 import { parseCellFields } from "@/lib/products";
@@ -41,7 +41,7 @@ function deleteMessage(error: { message: string }, what: string) {
 /** Approved is set by admin or warehouse, not by a sales rep. Picking is set by an open shipment. */
 async function maySetWorkflow() {
   const profile = await getProfile();
-  return profile?.role === "admin" || profile?.role === "warehouse";
+  return profile != null && dutyAllows(profile, "sales", "edit");
 }
 
 async function merchandiseBlocksWorkflow(

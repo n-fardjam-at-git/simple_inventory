@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { dutyAllows, enforceDuty, requireRoles } from "@/lib/auth";
 import type { Cell, MatrixDrop, MatrixSize } from "@/components/matrix/QtyMatrix";
 import { PRODUCT_TYPE } from "@/lib/product-type";
 import { DraftOrdersWorkspace } from "./DraftOrdersWorkspace";
@@ -31,6 +31,7 @@ function addressLines(
 
 export default async function DraftOrdersPage() {
   const profile = await requireRoles(["admin", "warehouse", "sales_rep"]);
+  enforceDuty(profile, "sales");
   const supabase = await createClient();
   const { data: requests } = await supabase
     .from("customer_order_requests")
@@ -281,7 +282,7 @@ export default async function DraftOrdersPage() {
     <DraftOrdersWorkspace
       rows={rows}
       lines={orderLines}
-      canAct={profile.role === "admin" || profile.role === "warehouse"}
+      canAct={dutyAllows(profile, "sales", "edit")}
       choices={choices}
       setItems={setItemRows ?? []}
       catalog={(catalogRows ?? []).map((product) => {

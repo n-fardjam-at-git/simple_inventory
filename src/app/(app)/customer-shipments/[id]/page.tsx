@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { DismissNote } from "@/components/DismissNote";
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { dutyAllows, enforceDuty, requireRoles } from "@/lib/auth";
+import { titleFrom, withTitle } from "@/lib/staff-name";
 import { loadProductMatrix } from "@/lib/products";
 import { QtyMatrix } from "@/components/matrix/QtyMatrix";
 import { ComboBox } from "@/components/ComboBox";
@@ -76,7 +77,8 @@ export default async function CustomerShipmentDetail({
   const { id } = await params;
   const { error } = await searchParams;
   const profile = await requireRoles(["admin", "warehouse", "sales_rep"]);
-  const canWrite = profile.role === "admin" || profile.role === "warehouse";
+  enforceDuty(profile, "shipping");
+  const canWrite = dutyAllows(profile, "shipping", "edit");
   const supabase = await createClient();
   const { data: shipment } = await supabase
     .from("customer_shipments")
@@ -116,16 +118,21 @@ export default async function CustomerShipmentDetail({
     ),
   ];
   const { data: people } = peopleIds.length
-    ? await supabase.from("profiles").select("id, display_name").in("id", peopleIds)
-    : { data: [] as { id: string; display_name: string | null }[] };
+    ? await supabase.from("profiles").select("id, display_name, staff_titles ( name )").in("id", peopleIds)
+    : { data: [] as { id: string; display_name: string | null; staff_titles: unknown }[] };
   const personName = (personId: string | null) =>
     (people ?? []).find((person) => person.id === personId)?.display_name?.trim() || "—";
+  const pickerName = (personId: string | null) => {
+    const person = (people ?? []).find((row) => row.id === personId);
+    const name = person?.display_name?.trim();
+    return name ? withTitle(name, titleFrom(person?.staff_titles)) : "—";
+  };
 
   const [{ data: pickers }, { data: orders }, { data: charges }] = editable
     ? await Promise.all([
         supabase
           .from("profiles")
-          .select("id, display_name")
+          .select("id, display_name, role, shipping, staff_titles ( name )")
           .in("role", ["admin", "warehouse"])
           .order("display_name"),
         supabase
@@ -230,7 +237,7 @@ export default async function CustomerShipmentDetail({
           <Fact label="Terms" value={shipment.terms ?? "—"} />
           <Fact label="Shipping method" value={shipment.shipping_method ?? "—"} />
           <Fact label="Sales rep" value={personName(shipment.sales_rep_id)} />
-          <Fact label="Picker" value={personName(shipment.picker_id)} />
+          <Fact label="Picker" value={pickerName(shipment.picker_id)} />
           <Fact label="Entered by" value={personName(shipment.created_by)} />
           <Fact label="Last updated by" value={personName(shipment.updated_by)} />
           <Fact label="Tracking No" value={shipment.tracking_no ?? "—"} />
@@ -269,9 +276,11 @@ export default async function CustomerShipmentDetail({
                   className="rounded border px-2 py-1"
                 >
                   <option value="">—</option>
-                  {(pickers ?? []).map((person) => (
+                  {(pickers ?? [])
+                    .filter((person) => person.role === "admin" || person.shipping === "view" || person.shipping === "edit")
+                    .map((person) => (
                     <option key={person.id} value={person.id}>
-                      {person.display_name?.trim() || "Staff"}
+                      {withTitle(person.display_name?.trim() || "Staff", titleFrom(person.staff_titles))}
                     </option>
                   ))}
                 </select>

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { dutyAllows, enforceDuty, requireRoles } from "@/lib/auth";
+import { titleFrom, withTitle } from "@/lib/staff-name";
 import type { MatrixDrop, MatrixSize } from "@/components/matrix/QtyMatrix";
 import { SHIPPABLE_ORDER_STATUS } from "@/lib/customer-shipment";
 import { PRODUCT_TYPE, productTypeLabel } from "@/lib/product-type";
@@ -30,7 +31,8 @@ export default async function CustomerShipmentsPage({
 }) {
   const { shipment: focusShipmentId } = await searchParams;
   const profile = await requireRoles(["admin", "warehouse", "sales_rep"]);
-  const canWrite = profile.role === "admin" || profile.role === "warehouse";
+  enforceDuty(profile, "shipping");
+  const canWrite = dutyAllows(profile, "shipping", "edit");
   const supabase = await createClient();
 
   const [{ data: shipments }, { data: priorities }, { data: lineRows }] = await Promise.all([
@@ -64,8 +66,8 @@ export default async function CustomerShipmentsPage({
 
   const [{ data: people }, { data: sizeRows }, { data: dropRows }] = await Promise.all([
     peopleIds.length
-      ? supabase.from("profiles").select("id, display_name").in("id", peopleIds)
-      : Promise.resolve({ data: [] as { id: string; display_name: string | null }[] }),
+      ? supabase.from("profiles").select("id, display_name, staff_titles ( name )").in("id", peopleIds)
+      : Promise.resolve({ data: [] as { id: string; display_name: string | null; staff_titles: unknown }[] }),
     productIds.length
       ? supabase
           .from("product_sizes")
@@ -81,6 +83,11 @@ export default async function CustomerShipmentsPage({
   ]);
   const personName = (id: string | null) =>
     (people ?? []).find((person) => person.id === id)?.display_name?.trim() || null;
+  const pickerName = (id: string | null) => {
+    const person = (people ?? []).find((row) => row.id === id);
+    const name = person?.display_name?.trim();
+    return name ? withTitle(name, titleFrom(person?.staff_titles)) : null;
+  };
 
   const [{ data: customers }, { data: pickers }, { data: orders }, { data: charges }] = canWrite
     ? await Promise.all([
@@ -91,7 +98,7 @@ export default async function CustomerShipmentsPage({
           .order("company_name"),
         supabase
           .from("profiles")
-          .select("id, display_name")
+          .select("id, display_name, role, shipping, staff_titles ( name )")
           .in("role", ["admin", "warehouse"])
           .order("display_name"),
         supabase
@@ -205,7 +212,7 @@ export default async function CustomerShipmentsPage({
       shipping_method: shipment.shipping_method ?? null,
       sales_rep: personName(shipment.sales_rep_id),
       picker_id: shipment.picker_id ?? null,
-      picker: personName(shipment.picker_id),
+      picker: pickerName(shipment.picker_id),
       created_by: personName(shipment.created_by),
       updated_by: personName(shipment.updated_by),
       tracking_no: shipment.tracking_no ?? null,
@@ -228,10 +235,12 @@ export default async function CustomerShipmentsPage({
           id: priority.id,
           name: priority.name,
         }))}
-        pickers={(pickers ?? []).map((person) => ({
-          id: person.id,
-          label: person.display_name?.trim() || "Staff",
-        }))}
+        pickers={(pickers ?? [])
+          .filter((person) => person.role === "admin" || person.shipping === "view" || person.shipping === "edit")
+          .map((person) => ({
+            id: person.id,
+            label: withTitle(person.display_name?.trim() || "Staff", titleFrom(person.staff_titles)),
+          }))}
         orders={(orders ?? []).map((order) => ({
           id: order.id,
           customer_id: order.customer_id,

@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { cuttingStatusOpen } from "@/lib/cutting-order";
 import { VendorAdvicesWorkspace } from "./VendorAdvicesWorkspace";
 import type { AdviceRow } from "./VendorAdvicesTable";
@@ -11,6 +11,7 @@ function rel<T>(raw: unknown): T | null {
 
 export default async function VendorAdvicesPage() {
   const profile = await requireRoles(["admin", "warehouse", "vendor"]);
+  enforceDuty(profile, "production");
   const viewer = profile.role === "vendor" ? "vendor" : "staff";
   const supabase = await createClient();
 

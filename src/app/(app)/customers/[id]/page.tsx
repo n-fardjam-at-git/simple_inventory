@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { PageTitle, Card, Btn } from "@/components/ui";
 import { AddForm } from "@/components/AddForm";
 import { updateCustomer, addAddress } from "../actions";
@@ -12,7 +12,8 @@ export default async function CustomerDetail({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  await requireRoles(["admin", "warehouse", "sales_rep"]);
+  const profile = await requireRoles(["admin", "warehouse", "sales_rep"]);
+  enforceDuty(profile, "sales");
   const supabase = await createClient();
   const { data: customer } = await supabase.from("customers").select("*").eq("id", id).single();
   const { data: addresses } = await supabase

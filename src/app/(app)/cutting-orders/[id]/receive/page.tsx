@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { loadProductMatrix } from "@/lib/products";
 import { QtyMatrix } from "@/components/matrix/QtyMatrix";
 import { PageTitle, Card, Btn } from "@/components/ui";
@@ -11,7 +11,7 @@ export default async function ReceivePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  await requireRoles(["admin", "warehouse"]);
+  enforceDuty(await requireRoles(["admin", "warehouse"]), "production", "edit");
   const supabase = await createClient();
   const { data: lines } = await supabase
     .from("cutting_order_products")

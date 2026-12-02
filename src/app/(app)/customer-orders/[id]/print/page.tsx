@@ -1,7 +1,7 @@
 import { cache, type ReactNode } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { loadCustomerOrderReport, type OrderReportLine } from "@/lib/customer-order-report";
 import { orderStatusLabel } from "@/lib/customer-order";
 import { safeFileName } from "@/lib/file-name";
@@ -209,7 +209,7 @@ export default async function CustomerOrderPrintPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  await requireRoles(["admin", "warehouse", "sales_rep"]);
+  enforceDuty(await requireRoles(["admin", "warehouse", "sales_rep"]), "sales");
   const report = await loadReport(id);
   if (!report) notFound();
 

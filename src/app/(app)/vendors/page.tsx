@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { PageTitle, Btn } from "@/components/ui";
 import { insertNamed } from "../catalog-actions";
 import { CasedInput } from "@/components/CasedInput";
@@ -9,6 +9,7 @@ import { VendorsTable, type VendorRow } from "./VendorsTable";
 
 export default async function VendorsPage() {
   const profile = await requireRoles(["admin", "warehouse"]);
+  enforceDuty(profile, "production");
   const supabase = await createClient();
   const { data } = await supabase
     .from("vendors")

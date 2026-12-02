@@ -6,7 +6,14 @@ import { SelectableRow, RowButtons, useList, useListRow } from "@/components/lis
 import { FitList } from "@/components/list/FitList";
 import { ComboBox } from "@/components/ComboBox";
 import { updateProfile } from "./actions";
-import type { Role } from "@/lib/auth";
+import type { Access, Role } from "@/lib/auth";
+
+const DUTIES = ["stock", "sales", "shipping", "production"] as const;
+const ACCESS: { id: Access; label: string }[] = [
+  { id: "off", label: "Off" },
+  { id: "view", label: "View" },
+  { id: "edit", label: "Edit" },
+];
 
 const ROLES: { id: Role; label: string }[] = [
   { id: "admin", label: "Admin" },
@@ -20,18 +27,26 @@ export type UserRow = {
   id: string;
   display_name: string;
   role: string;
+  title_id: string | null;
+  title: string | null;
   vendor_id: string | null;
   customer_id: string | null;
   vendor_name: string | null;
   customer_name: string | null;
+  stock: Access;
+  sales: Access;
+  shipping: Access;
+  production: Access;
 };
 
 export function UsersTable({
   rows,
+  titles,
   vendors,
   customers,
 }: {
   rows: UserRow[];
+  titles: { id: string; name: string }[];
   vendors: { id: string; name: string }[];
   customers: { id: string; name: string }[];
 }) {
@@ -45,12 +60,17 @@ export function UsersTable({
           <tr className="text-stone-500">
             <th className="py-1">Name</th>
             <th>Role</th>
+            <th>Title</th>
+            <th>Stock</th>
+            <th>Sales</th>
+            <th>Shipping</th>
+            <th>Production</th>
             <th>Party</th>
             <th></th>
           </tr>
         </thead>
       }
-      renderRow={(r) => <UserEditRow row={r} vendors={vendors} customers={customers} />}
+      renderRow={(r) => <UserEditRow row={r} titles={titles} vendors={vendors} customers={customers} />}
     />
   );
 }
@@ -63,17 +83,31 @@ function partyLabel(row: UserRow) {
 
 function UserEditRow({
   row,
+  titles,
   vendors,
   customers,
 }: {
   row: UserRow;
+  titles: { id: string; name: string }[];
   vendors: { id: string; name: string }[];
   customers: { id: string; name: string }[];
 }) {
   const [name, setName] = useState(row.display_name);
   const [role, setRole] = useState(row.role);
+  const [titleId, setTitleId] = useState(row.title_id ?? "");
   const [vendorId, setVendorId] = useState(row.vendor_id ?? "");
   const [customerId, setCustomerId] = useState(row.customer_id ?? "");
+  const [stock, setStock] = useState<Access>(row.stock);
+  const [sales, setSales] = useState<Access>(row.sales);
+  const [shipping, setShipping] = useState<Access>(row.shipping);
+  const [production, setProduction] = useState<Access>(row.production);
+  const duties: Record<(typeof DUTIES)[number], Access> = { stock, sales, shipping, production };
+  const setDuty = {
+    stock: setStock,
+    sales: setSales,
+    shipping: setShipping,
+    production: setProduction,
+  };
   const [, start] = useTransition();
   const [job, setJob] = useState<null | "save">(null);
   const [err, setErr] = useState<string | null>(null);
@@ -82,8 +116,13 @@ function UserEditRow({
   const dirty =
     name !== row.display_name ||
     role !== row.role ||
+    titleId !== (row.title_id ?? "") ||
     vendorId !== (row.vendor_id ?? "") ||
-    customerId !== (row.customer_id ?? "");
+    customerId !== (row.customer_id ?? "") ||
+    stock !== row.stock ||
+    sales !== row.sales ||
+    shipping !== row.shipping ||
+    production !== row.production;
 
   function persist() {
     return new Promise<boolean>((resolve) => {
@@ -93,8 +132,13 @@ function UserEditRow({
           const message = await updateProfile(row.id, {
             display_name: name,
             role,
+            title_id: titleId,
             vendor_id: vendorId,
             customer_id: customerId,
+            stock,
+            sales,
+            shipping,
+            production,
           });
           if (message) {
             setErr(message);
@@ -116,8 +160,13 @@ function UserEditRow({
     revert: () => {
       setName(row.display_name);
       setRole(row.role);
+      setTitleId(row.title_id ?? "");
       setVendorId(row.vendor_id ?? "");
       setCustomerId(row.customer_id ?? "");
+      setStock(row.stock);
+      setSales(row.sales);
+      setShipping(row.shipping);
+      setProduction(row.production);
       setErr(null);
     },
     save: persist,
@@ -160,6 +209,49 @@ function UserEditRow({
           ROLES.find((r) => r.id === row.role)?.label ?? row.role
         )}
       </td>
+      <td>
+        {role === "warehouse" ? (
+          editing ? (
+            <ComboBox
+              allowEmpty
+              aria-label="Title"
+              placeholder="Title"
+              className="w-36 rounded border px-1 py-0.5"
+              value={titleId}
+              onChange={setTitleId}
+              options={titles.map((title) => ({ id: title.id, label: title.name }))}
+            />
+          ) : (
+            row.title || "—"
+          )
+        ) : (
+          "—"
+        )}
+      </td>
+      {DUTIES.map((duty) => (
+        <td key={duty}>
+          {role === "warehouse" ? (
+            editing ? (
+              <select
+                aria-label={duty}
+                className="rounded border px-1 py-0.5"
+                value={duties[duty]}
+                onChange={(e) => setDuty[duty](e.target.value as Access)}
+              >
+                {ACCESS.map((choice) => (
+                  <option key={choice.id} value={choice.id}>
+                    {choice.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              ACCESS.find((choice) => choice.id === row[duty])?.label
+            )
+          ) : (
+            "—"
+          )}
+        </td>
+      ))}
       <td>
         {editing && role === "vendor" ? (
           <ComboBox

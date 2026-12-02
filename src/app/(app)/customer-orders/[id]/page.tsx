@@ -1,6 +1,6 @@
 import { DismissNote } from "@/components/DismissNote";
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { dutyAllows, enforceDuty, requireRoles } from "@/lib/auth";
 import { loadProductMatrix } from "@/lib/products";
 import { QtyMatrix, UpchargeMatrix, type Cell } from "@/components/matrix/QtyMatrix";
 import { ComboBox } from "@/components/ComboBox";
@@ -32,6 +32,7 @@ export default async function CustomerOrderDetail({
   const { id } = await params;
   const { error } = await searchParams;
   const profile = await requireRoles(["admin", "warehouse", "sales_rep"]);
+  enforceDuty(profile, "sales");
   const supabase = await createClient();
   const { data: order } = await supabase
     .from("customer_orders")
@@ -76,7 +77,8 @@ export default async function CustomerOrderDetail({
     company_name: string;
     account_number: string | null;
   } | null;
-  const workflow = WORKFLOW_STATUS.includes(order.status) && profile.role !== "sales_rep";
+  const workflow =
+    WORKFLOW_STATUS.includes(order.status) && dutyAllows(profile, "sales", "edit");
   const onOrder = new Set((lines ?? []).map((line) => line.product_id));
 
   return (

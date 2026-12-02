@@ -1,3 +1,4 @@
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { loadProductMatrix } from "@/lib/products";
 import { QtyMatrix } from "@/components/matrix/QtyMatrix";
@@ -5,6 +6,8 @@ import { PageTitle, Card } from "@/components/ui";
 import Link from "next/link";
 
 export default async function AlertsPage() {
+  const profile = await requireRoles(["admin", "warehouse", "sales_rep"]);
+  enforceDuty(profile, "stock");
   const supabase = await createClient();
   const { data } = await supabase
     .from("inventory")

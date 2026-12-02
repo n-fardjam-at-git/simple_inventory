@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { CustomersWorkspace } from "./CustomersWorkspace";
 import type { CustomerRow, SalesRepOption, TermOption } from "./CustomersTable";
 import type { CustomerAddress } from "./CustomerDetailsPanel";
@@ -15,6 +15,7 @@ function termParts(value: unknown) {
 
 export default async function CustomersPage() {
   const profile = await requireRoles(["admin", "warehouse", "sales_rep"]);
+  enforceDuty(profile, "sales");
   const supabase = await createClient();
   const { data } = await supabase
     .from("customers")

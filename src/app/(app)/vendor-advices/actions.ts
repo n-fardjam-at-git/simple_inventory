@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { parseCellFields } from "@/lib/products";
 import { cuttingStatusOpen } from "@/lib/cutting-order";
 
@@ -236,7 +236,7 @@ export async function saveVendorAdviceLine(lineId: string, formData: FormData) {
 }
 
 export async function acceptVendorAdvice(id: string) {
-  await requireRoles(["admin", "warehouse"]);
+  enforceDuty(await requireRoles(["admin", "warehouse"]), "production", "edit");
   const supabase = await createClient();
   const { error } = await supabase.rpc("accept_vendor_advice", { p_advice_id: id });
   if (error) return error.message;
@@ -245,7 +245,7 @@ export async function acceptVendorAdvice(id: string) {
 }
 
 export async function returnVendorAdvice(id: string) {
-  await requireRoles(["admin", "warehouse"]);
+  enforceDuty(await requireRoles(["admin", "warehouse"]), "production", "edit");
   const supabase = await createClient();
   const { error } = await supabase.rpc("return_vendor_advice", { p_advice_id: id });
   if (error) return error.message;

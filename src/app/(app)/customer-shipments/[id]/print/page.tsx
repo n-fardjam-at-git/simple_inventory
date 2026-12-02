@@ -1,7 +1,7 @@
 import { cache, type ReactNode } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { safeFileName } from "@/lib/file-name";
 import { loadShipmentPick, type ShipmentPickLine } from "@/lib/customer-shipment-pick";
 import { PrintActions } from "@/components/print/PrintActions";
@@ -201,6 +201,7 @@ export default async function ShipmentPickPrintPage({
 }) {
   const { id } = await params;
   const profile = await requireRoles(["admin", "warehouse", "sales_rep"]);
+  enforceDuty(profile, "shipping");
   const report = await loadReport(id);
   if (!report) notFound();
 

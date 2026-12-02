@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { loadVendorShipmentReport } from "@/lib/vendor-shipment-report";
 import { isNoDropAxis } from "@/lib/size-code";
 import { PrintActions } from "@/components/print/PrintActions";
@@ -28,7 +28,7 @@ export default async function VendorShipmentPrintPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  await requireRoles(["admin", "warehouse"]);
+  enforceDuty(await requireRoles(["admin", "warehouse"]), "production");
   const report = await loadVendorShipmentReport(id);
   if (!report) notFound();
 

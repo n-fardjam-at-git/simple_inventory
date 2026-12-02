@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { titleFrom, withTitle } from "@/lib/staff-name";
 import { getCompanyName } from "@/lib/company";
 import { isNoDropAxis } from "@/lib/size-code";
 import { PRODUCT_TYPE } from "@/lib/product-type";
@@ -199,14 +200,16 @@ export async function loadShipmentPick(shipmentId: string): Promise<ShipmentPick
 
   const pickerId = shipment.picker_id as string | null;
   const { data: picker } = pickerId
-    ? await supabase.from("profiles").select("display_name").eq("id", pickerId).maybeSingle()
+    ? await supabase.from("profiles").select("display_name, staff_titles ( name )").eq("id", pickerId).maybeSingle()
     : { data: null };
 
   return {
     shipment_no: shipment.shipment_no as number,
     company: await getCompanyName(),
     customer: one<{ company_name: string }>(shipment.customers)?.company_name ?? "",
-    picker: picker?.display_name?.trim() || null,
+    picker: picker?.display_name?.trim()
+      ? withTitle(picker.display_name.trim(), titleFrom(picker.staff_titles))
+      : null,
     priority: one<{ name: string }>(shipment.shipment_priorities)?.name?.trim() || null,
     ship_to: addressLines(shipment as Record<string, unknown>, "ship"),
     bill_to: addressLines(shipment as Record<string, unknown>, "bill"),

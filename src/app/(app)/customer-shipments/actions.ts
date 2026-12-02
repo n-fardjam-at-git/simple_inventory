@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { isOpenShipment, SHIPMENT_OPEN_STATUS } from "@/lib/customer-shipment";
 import { PRODUCT_TYPE, productTypeLabel } from "@/lib/product-type";
 
@@ -11,7 +11,8 @@ type Db = Awaited<ReturnType<typeof createClient>>;
 
 /** Admin and warehouse write a shipment. A sales rep only reads. */
 async function writer() {
-  await requireRoles(["admin", "warehouse"]);
+  const profile = await requireRoles(["admin", "warehouse"]);
+  enforceDuty(profile, "shipping", "edit");
   return createClient();
 }
 

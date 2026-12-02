@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { requireUser } from "@/lib/auth";
+import { enforceDuty, requireUser } from "@/lib/auth";
 import { productImageUrl } from "@/lib/product-images";
 import { loadOpenCuttingsByProduct } from "@/lib/products";
 import { asSeasonRows } from "@/lib/season";
@@ -13,6 +13,7 @@ export default async function ProductsPage({
 }) {
   const profile = await requireUser();
   if (profile.role === "customer") redirect("/shop");
+  enforceDuty(profile, "stock");
   const supabase = await createClient();
   const { data } = await supabase
     .from("products")

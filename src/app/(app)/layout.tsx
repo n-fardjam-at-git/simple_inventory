@@ -1,5 +1,5 @@
 import { AppShell } from "@/components/layout/AppShell";
-import { requireUser } from "@/lib/auth";
+import { dutyAllows, requireUser } from "@/lib/auth";
 import { getCompanyName } from "@/lib/company";
 import { createClient } from "@/lib/supabase/server";
 
@@ -12,8 +12,9 @@ export default async function AppLayout({
   const tradeName = await getCompanyName();
   let submittedPackingLists = 0;
   let submittedOrderRequests = 0;
-  const packing = profile.role === "admin" || profile.role === "warehouse";
-  const drafts = packing || profile.role === "sales_rep";
+  const packing =
+    profile.role === "admin" || profile.role === "vendor" || dutyAllows(profile, "production");
+  const drafts = profile.role === "admin" || profile.role === "sales_rep" || dutyAllows(profile, "sales");
   if (packing || drafts) {
     const supabase = await createClient();
     const [packingCount, draftCount] = await Promise.all([
@@ -38,7 +39,7 @@ export default async function AppLayout({
       tradeName={tradeName}
       displayName={profile.display_name}
       userId={profile.id}
-      role={profile.role}
+      profile={profile}
       submittedPackingLists={submittedPackingLists}
       submittedOrderRequests={submittedOrderRequests}
     >

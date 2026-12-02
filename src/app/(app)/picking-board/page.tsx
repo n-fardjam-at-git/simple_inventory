@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
+import { titleFrom, withTitle } from "@/lib/staff-name";
 import { createClient } from "@/lib/supabase/server";
 import { DismissNote } from "@/components/DismissNote";
 import { shipmentStatusLabel } from "@/lib/customer-shipment";
@@ -25,7 +26,7 @@ function one<T>(raw: unknown): T | null {
 }
 
 export default async function PickingBoardPage() {
-  await requireRoles(["admin", "warehouse", "sales_rep"]);
+  enforceDuty(await requireRoles(["admin", "warehouse", "sales_rep"]), "shipping");
   const supabase = await createClient();
   const [{ data: shipments, error: shipmentsError }, { data: priorities, error: prioritiesError }] =
     await Promise.all([
@@ -51,12 +52,17 @@ export default async function PickingBoardPage() {
     ...new Set((shipments ?? []).map((shipment) => shipment.picker_id).filter((id): id is string => Boolean(id))),
   ];
   const { data: pickers, error: pickersError } = pickerIds.length
-    ? await supabase.from("profiles").select("id, display_name").in("id", pickerIds)
-    : { data: [] as { id: string; display_name: string | null }[], error: null };
+    ? await supabase.from("profiles").select("id, display_name, staff_titles ( name )").in("id", pickerIds)
+    : { data: [] as { id: string; display_name: string | null; staff_titles: unknown }[], error: null };
   if (pickersError) {
     return <DismissNote className="text-sm text-red-700">{pickersError.message}</DismissNote>;
   }
-  const pickerName = new Map((pickers ?? []).map((person) => [person.id, person.display_name?.trim() || "—"]));
+  const pickerName = new Map(
+    (pickers ?? []).map((person) => [
+      person.id,
+      person.display_name?.trim() ? withTitle(person.display_name.trim(), titleFrom(person.staff_titles)) : "—",
+    ]),
+  );
 
   const rows: (BoardRow & { priorityId: string | null; statusKey: string })[] = (shipments ?? []).map(
     (shipment) => {

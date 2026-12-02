@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { isOpenShipment } from "@/lib/customer-shipment";
 import { orderShipKey } from "@/lib/pick-list";
 import { PRODUCT_TYPE, productTypeLabel } from "@/lib/product-type";
@@ -60,7 +60,7 @@ function addressLines(order: Record<string, unknown>, prefix: "ship" | "bill") {
 
 /** The picked orders and their products as they are now. An order that was deleted is left out. */
 export async function loadPickOrders(orderIds: string[]): Promise<PickData | { error: string }> {
-  await requireRoles(["admin", "warehouse"]);
+  enforceDuty(await requireRoles(["admin", "warehouse"]), "shipping");
   const ids = [...new Set(orderIds.filter((id) => UUID.test(id)))];
   if (!ids.length) return { orders: [], lines: [] };
   const supabase = await createClient();
@@ -172,7 +172,7 @@ export async function createShipmentFromPicks(
   picks: { order_id: string; product_id: string }[],
   priorityId: string,
 ): Promise<{ error: string } | { id: string; shipment_no: number }> {
-  await requireRoles(["admin", "warehouse"]);
+  enforceDuty(await requireRoles(["admin", "warehouse"]), "shipping", "edit");
   if (!UUID.test(customerId)) return { error: "Pick a customer." };
   if (!UUID.test(priorityId)) return { error: "Pick a priority." };
   const clean = picks.filter((pick) => UUID.test(pick.order_id) && UUID.test(pick.product_id));
@@ -213,7 +213,7 @@ export type OpenShipmentChoice = {
 export async function loadShipmentPriorities(): Promise<
   ShipmentPriorityChoice[] | { error: string }
 > {
-  await requireRoles(["admin", "warehouse"]);
+  enforceDuty(await requireRoles(["admin", "warehouse"]), "shipping");
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("shipment_priorities")
@@ -227,7 +227,7 @@ export async function loadShipmentPriorities(): Promise<
 export async function loadOpenShipments(
   customerId: string,
 ): Promise<OpenShipmentChoice[] | { error: string }> {
-  await requireRoles(["admin", "warehouse"]);
+  enforceDuty(await requireRoles(["admin", "warehouse"]), "shipping");
   if (!UUID.test(customerId)) return { error: "Pick a customer." };
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -257,7 +257,7 @@ export async function addPicksToShipment(
   picks: { order_id: string; product_id: string }[],
   priorityId: string,
 ): Promise<{ error: string } | { id: string; shipment_no: number; added: { order_id: string; product_id: string }[] }> {
-  await requireRoles(["admin", "warehouse"]);
+  enforceDuty(await requireRoles(["admin", "warehouse"]), "shipping", "edit");
   if (!UUID.test(shipmentId)) return { error: "Pick a shipment." };
   if (!UUID.test(priorityId)) return { error: "Pick a priority." };
   const clean = picks.filter((pick) => UUID.test(pick.order_id) && UUID.test(pick.product_id));

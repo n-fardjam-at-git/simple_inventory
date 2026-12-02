@@ -1,7 +1,7 @@
 import { cache, type ReactNode } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { safeFileName } from "@/lib/file-name";
 import { shipmentStatusLabel } from "@/lib/customer-shipment";
 import {
@@ -220,7 +220,7 @@ export default async function ShipmentPackingPrintPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  await requireRoles(["admin", "warehouse", "sales_rep"]);
+  enforceDuty(await requireRoles(["admin", "warehouse", "sales_rep"]), "shipping");
   const report = await loadReport(id);
   if (!report) notFound();
 

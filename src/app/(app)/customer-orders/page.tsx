@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { dutyAllows, enforceDuty, requireRoles } from "@/lib/auth";
 import { CustomerOrdersWorkspace } from "./CustomerOrdersWorkspace";
 import type { CustomerOrderRow } from "./CustomerOrdersTable";
 import type { CatalogChoice, ChargeChoice, OrderProductLine, SetItem } from "./OrderProductsPanel";
@@ -20,7 +20,8 @@ export default async function CustomerOrdersPage({
 }) {
   const { order: openOrderId, product: openProductId } = await searchParams;
   const profile = await requireRoles(["admin", "warehouse", "sales_rep"]);
-  const mayShip = profile.role === "admin" || profile.role === "warehouse";
+  enforceDuty(profile, "sales");
+  const mayShip = dutyAllows(profile, "sales", "edit");
   const supabase = await createClient();
   const { data: orders } = await supabase
     .from("customer_orders")

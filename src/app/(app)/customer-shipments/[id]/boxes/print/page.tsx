@@ -1,7 +1,7 @@
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { safeFileName } from "@/lib/file-name";
 import { BOX_ROWS, loadShipmentBoxSheet } from "@/lib/customer-shipment-boxes";
 import { PrintActions } from "@/components/print/PrintActions";
@@ -48,7 +48,7 @@ export default async function ShipmentBoxPrintPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  await requireRoles(["admin", "warehouse", "sales_rep"]);
+  enforceDuty(await requireRoles(["admin", "warehouse", "sales_rep"]), "shipping");
   const sheet = await loadSheet(id);
   if (!sheet) notFound();
 

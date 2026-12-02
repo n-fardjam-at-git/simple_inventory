@@ -3,11 +3,24 @@ import { createClient } from "@/lib/supabase/server";
 
 export type Role = "admin" | "warehouse" | "sales_rep" | "customer" | "vendor";
 
+export type Duty = "stock" | "sales" | "shipping" | "production";
+
+export type Access = "off" | "view" | "edit";
+
 export type Profile = {
   id: string;
   role: Role;
   display_name: string;
+  stock: Access;
+  sales: Access;
+  shipping: Access;
+  production: Access;
 };
+
+function accessLevel(value: unknown): Access {
+  if (value === "view" || value === "edit") return value;
+  return "off";
+}
 
 export async function getProfile(): Promise<Profile | null> {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL) return null;
@@ -18,10 +31,33 @@ export async function getProfile(): Promise<Profile | null> {
   if (!user) return null;
   const { data } = await supabase
     .from("profiles")
-    .select("id, role, display_name")
+    .select("id, role, display_name, stock, sales, shipping, production")
     .eq("id", user.id)
     .maybeSingle();
-  return (data as Profile | null) ?? null;
+  if (!data) return null;
+  return {
+    id: data.id,
+    role: data.role as Role,
+    display_name: data.display_name,
+    stock: accessLevel(data.stock),
+    sales: accessLevel(data.sales),
+    shipping: accessLevel(data.shipping),
+    production: accessLevel(data.production),
+  };
+}
+
+/** Admin counts as edit on every duty. Other roles are not warehouse duties. */
+export function dutyAllows(profile: Profile, duty: Duty, mode: "view" | "edit" = "view") {
+  if (profile.role === "admin") return true;
+  if (profile.role !== "warehouse") return false;
+  const level = profile[duty];
+  if (mode === "edit") return level === "edit";
+  return level === "view" || level === "edit";
+}
+
+/** A warehouse login without this duty leaves the page. Admin and other roles stay. */
+export function enforceDuty(profile: Profile, duty: Duty, mode: "view" | "edit" = "view") {
+  if (profile.role === "warehouse" && !dutyAllows(profile, duty, mode)) redirect("/");
 }
 
 export async function requireUser() {

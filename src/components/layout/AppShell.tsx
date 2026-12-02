@@ -1,9 +1,9 @@
-import type { Role } from "@/lib/auth";
+import { dutyAllows, type Duty, type Profile, type Role } from "@/lib/auth";
 import { HideOnReport } from "@/components/layout/HideOnReport";
 import { MainNav, type NavEntry, type NavLinkItem } from "@/components/layout/MainNav";
 import { SignOutButton } from "@/components/pick/PickListNav";
 
-type NavLink = NavLinkItem & { roles: Role[] };
+type NavLink = NavLinkItem & { roles: Role[]; duty?: Duty };
 
 const DASHBOARD: NavLink = {
   href: "/",
@@ -16,32 +16,34 @@ const GROUPS: { label: string; links: NavLink[] }[] = [
   {
     label: "Stock",
     links: [
-      { href: "/products", label: "Products", roles: ["admin", "warehouse", "sales_rep"] },
-      { href: "/inventory", label: "Inventory", roles: ["admin", "warehouse", "sales_rep"] },
-      { href: "/alerts", label: "Alerts", roles: ["admin", "warehouse", "sales_rep"] },
+      { href: "/products", label: "Products", roles: ["admin", "warehouse", "sales_rep"], duty: "stock" },
+      { href: "/inventory", label: "Inventory", roles: ["admin", "warehouse", "sales_rep"], duty: "stock" },
+      { href: "/alerts", label: "Alerts", roles: ["admin", "warehouse", "sales_rep"], duty: "stock" },
     ],
   },
   {
     label: "Sales",
     links: [
-      { href: "/customers", label: "Customers", roles: ["admin", "warehouse", "sales_rep"] },
-      { href: "/draft-orders", label: "Draft orders", roles: ["admin", "warehouse", "sales_rep"] },
-      { href: "/customer-orders", label: "Customer orders", roles: ["admin", "warehouse", "sales_rep"] },
+      { href: "/customers", label: "Customers", roles: ["admin", "warehouse", "sales_rep"], duty: "sales" },
+      { href: "/draft-orders", label: "Draft orders", roles: ["admin", "warehouse", "sales_rep"], duty: "sales" },
+      { href: "/customer-orders", label: "Customer orders", roles: ["admin", "warehouse", "sales_rep"], duty: "sales" },
     ],
   },
   {
     label: "Shipping",
     links: [
-      { href: "/pick-list", label: "Pick list", roles: ["admin", "warehouse"], pickList: true },
+      { href: "/pick-list", label: "Pick list", roles: ["admin", "warehouse"], duty: "shipping", pickList: true },
       {
         href: "/customer-shipments",
         label: "Customer shipments",
         roles: ["admin", "warehouse", "sales_rep"],
+        duty: "shipping",
       },
       {
         href: "/picking-board",
         label: "Picking & shipment Board",
         roles: ["admin", "warehouse", "sales_rep"],
+        duty: "shipping",
         newTab: true,
       },
     ],
@@ -49,10 +51,10 @@ const GROUPS: { label: string; links: NavLink[] }[] = [
   {
     label: "Production",
     links: [
-      { href: "/cutting-orders", label: "Cutting orders", roles: ["admin", "warehouse"] },
-      { href: "/vendor-advices", label: "Vendor packing lists", roles: ["admin", "warehouse"] },
-      { href: "/vendor-shipments", label: "Vendor shipments", roles: ["admin", "warehouse"] },
-      { href: "/vendors", label: "Vendors", roles: ["admin", "warehouse"] },
+      { href: "/cutting-orders", label: "Cutting orders", roles: ["admin", "warehouse"], duty: "production" },
+      { href: "/vendor-advices", label: "Vendor packing lists", roles: ["admin", "warehouse"], duty: "production" },
+      { href: "/vendor-shipments", label: "Vendor shipments", roles: ["admin", "warehouse"], duty: "production" },
+      { href: "/vendors", label: "Vendors", roles: ["admin", "warehouse"], duty: "production" },
     ],
   },
   {
@@ -72,6 +74,7 @@ const GROUPS: { label: string; links: NavLink[] }[] = [
     links: [
       { href: "/settings/company", label: "Company", roles: ["admin"] },
       { href: "/users", label: "Users", roles: ["admin"] },
+      { href: "/staff-titles", label: "Titles", roles: ["admin"] },
       { href: "/payment-terms", label: "Terms", roles: ["admin"] },
       { href: "/shipment-methods", label: "Shipping methods", roles: ["admin"] },
       { href: "/import-templates", label: "Import templates", roles: ["admin"] },
@@ -89,8 +92,13 @@ const TOP: NavLink[] = [
   { href: "/vendor-advices", label: "Vendor packing lists", roles: ["vendor"] },
 ];
 
-function forRole(link: NavLink, role: Role, counts: { packing: number; drafts: number }): NavLinkItem | null {
-  if (!link.roles.includes(role)) return null;
+function forRole(
+  link: NavLink,
+  profile: Profile,
+  counts: { packing: number; drafts: number },
+): NavLinkItem | null {
+  if (!link.roles.includes(profile.role)) return null;
+  if (link.duty && profile.role === "warehouse" && !dutyAllows(profile, link.duty)) return null;
   const badge =
     link.href === "/vendor-advices" && counts.packing > 0
       ? counts.packing
@@ -104,7 +112,7 @@ export function AppShell({
   tradeName,
   displayName,
   userId,
-  role,
+  profile,
   submittedPackingLists = 0,
   submittedOrderRequests = 0,
   children,
@@ -113,23 +121,24 @@ export function AppShell({
   displayName: string;
   /** The login that owns the pick list kept in this browser. */
   userId: string;
-  role: Role;
+  profile: Profile;
   submittedPackingLists?: number;
   submittedOrderRequests?: number;
   children: React.ReactNode;
 }) {
+  const role = profile.role;
   const counts = { packing: submittedPackingLists, drafts: submittedOrderRequests };
   const entries: NavEntry[] = [];
-  const dashboard = forRole(DASHBOARD, role, counts);
+  const dashboard = forRole(DASHBOARD, profile, counts);
   if (dashboard) entries.push({ kind: "link", item: dashboard });
   for (const group of GROUPS) {
     const items = group.links
-      .map((link) => forRole(link, role, counts))
+      .map((link) => forRole(link, profile, counts))
       .filter((item): item is NavLinkItem => item != null);
     if (items.length > 0) entries.push({ kind: "group", label: group.label, items });
   }
   for (const link of TOP) {
-    const item = forRole(link, role, counts);
+    const item = forRole(link, profile, counts);
     if (item) entries.push({ kind: "link", item });
   }
 

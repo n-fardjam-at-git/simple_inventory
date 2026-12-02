@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { enforceDuty, requireRoles } from "@/lib/auth";
 import { PageTitle, Card, Btn } from "@/components/ui";
 import { cuttingOrderLabel } from "@/lib/cutting-order";
 import { setOrderStatus, setProductStatus } from "../actions";
@@ -11,7 +11,7 @@ export default async function CuttingOrderDetail({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  await requireRoles(["admin", "warehouse"]);
+  enforceDuty(await requireRoles(["admin", "warehouse"]), "production");
   const supabase = await createClient();
   const { data: order } = await supabase
     .from("cutting_orders")
