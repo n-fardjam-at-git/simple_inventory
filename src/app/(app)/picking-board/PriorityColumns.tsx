@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 export type BoardRow = {
   id: string;
   shipmentNo: number;
   customer: string;
   picker: string;
+  pickerId: string | null;
   status: string;
+  statusKey: string;
   priority: string;
 };
 
@@ -22,11 +24,19 @@ const PRIORITY_COLS = "grid-cols-[3.125rem_minmax(8rem,1.4fr)_3.25rem_minmax(6.5
 const BOXED_COLS = "grid-cols-[3.25rem_minmax(0,1fr)_5rem]";
 
 /** One selected row on the whole board. A second click clears it. */
-export function PriorityColumns({ columns, boxed }: { columns: PriorityColumn[]; boxed: BoardRow[] }) {
-  const [selected, setSelected] = useState<string | null>(null);
-
+export function PriorityColumns({
+  columns,
+  boxed,
+  selected,
+  onSelect,
+}: {
+  columns: PriorityColumn[];
+  boxed: BoardRow[];
+  selected: string | null;
+  onSelect: (rowId: string) => void;
+}) {
   function onRowClick(rowId: string) {
-    setSelected((current) => (current === rowId ? null : rowId));
+    onSelect(rowId);
   }
 
   return (

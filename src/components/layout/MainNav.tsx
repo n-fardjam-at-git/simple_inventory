@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { usePathname } from "next/navigation";
 import { PickListCount } from "@/components/pick/PickListNav";
 
@@ -12,7 +12,7 @@ export type NavLinkItem = {
   badge?: number;
   /** The pick-list count kept in this browser. */
   pickList?: boolean;
-  /** Opens in a new tab and leaves this one as it is. */
+  /** Opens in one named tab. Choosing it again reloads that tab and brings it forward. */
   newTab?: boolean;
 };
 
@@ -45,6 +45,28 @@ function ItemMarks({ item, userId }: { item: NavLinkItem; userId: string }) {
 
 const ITEM =
   "inline-flex items-center rounded px-2 py-1 text-sm text-stone-700 hover:bg-stone-100";
+
+/** One browsing tab per address. A tab already there is reloaded and focused. */
+function openNamedTab(href: string) {
+  const name = `app-${href.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "")}`;
+  const win = window.open("", name);
+  if (!win) return;
+  try {
+    const path = win.location.pathname;
+    if (win.location.href === "about:blank") win.location.href = href;
+    else if (path === href || path.startsWith(`${href}/`)) win.location.reload();
+    else win.location.href = href;
+    win.focus();
+  } catch {
+    window.open(href, name)?.focus();
+  }
+}
+
+function onNamedTabClick(event: ReactMouseEvent<HTMLAnchorElement>, href: string) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  event.preventDefault();
+  openNamedTab(href);
+}
 
 export function MainNav({ entries, userId }: { entries: NavEntry[]; userId: string }) {
   const pathname = usePathname();
@@ -124,6 +146,11 @@ export function MainNav({ entries, userId }: { entries: NavEntry[]; userId: stri
                         here ? "bg-stone-100 font-medium text-stone-900" : "text-stone-700"
                       }`}
                       aria-current={here ? "page" : undefined}
+                      onClick={(event) => {
+                        if (!item.newTab) return;
+                        onNamedTabClick(event, item.href);
+                        setOpen(null);
+                      }}
                     >
                       {item.label}
                       <ItemMarks item={item} userId={userId} />

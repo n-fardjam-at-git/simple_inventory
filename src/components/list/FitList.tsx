@@ -46,6 +46,8 @@ export function FitList<T>({
   thead,
   renderRow,
   stretch = false,
+  /** Square the top-left corner so a browser tab can join the list. */
+  squareTopLeft = false,
   resumeId = null,
   focusId = null,
   focusNonce = 0,
@@ -56,6 +58,7 @@ export function FitList<T>({
   thead?: ReactNode;
   renderRow: (item: T) => ReactNode;
   stretch?: boolean;
+  squareTopLeft?: boolean;
   resumeId?: string | null;
   focusId?: string | null;
   focusNonce?: number;
@@ -171,9 +174,9 @@ export function FitList<T>({
     <div
       ref={rootRef}
       style={stretch ? undefined : { height: fillH }}
-      className={`min-h-0 overflow-hidden rounded-lg border border-stone-300 bg-white p-3 ${
-        stretch ? "flex-1" : ""
-      }`}
+      className={`min-h-0 overflow-hidden border border-stone-300 bg-white p-3 ${
+        squareTopLeft ? "rounded-tr-lg rounded-b-lg" : "rounded-lg"
+      } ${stretch ? "flex-1" : ""}`}
     >
       <ListTable
         className={tableClassName}

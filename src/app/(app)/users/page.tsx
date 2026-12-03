@@ -1,16 +1,54 @@
 import { createClient } from "@/lib/supabase/server";
-import { requireRoles } from "@/lib/auth";
+import { createAdminClient, SERVICE_ROLE_HINT } from "@/lib/supabase/admin";
+import { requireRoles, type Role } from "@/lib/auth";
+import { DismissNote } from "@/components/DismissNote";
 import { PageTitle } from "@/components/ui";
 import { FitPage } from "@/components/list/FitList";
 import { titleFrom } from "@/lib/staff-name";
+import { NewUserForm } from "./NewUserForm";
 import { UsersTable, type UserRow } from "./UsersTable";
+
+async function loginEmails() {
+  const admin = createAdminClient();
+  if (!admin) return { emails: {} as Record<string, string>, notice: SERVICE_ROLE_HINT };
+  const emails: Record<string, string> = {};
+  for (let page = 1; page <= 20; page += 1) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) return { emails, notice: error.message };
+    for (const user of data.users) {
+      if (user.email) emails[user.id] = user.email;
+    }
+    if (data.users.length < 200) break;
+  }
+  return { emails, notice: null as string | null };
+}
+
+const TABS: { id: "all" | Role; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "warehouse", label: "Warehouse" },
+  { id: "sales_rep", label: "Sales rep" },
+  { id: "admin", label: "Admin" },
+  { id: "customer", label: "Customer" },
+  { id: "vendor", label: "Vendor" },
+];
+
+function loginTab(value: string | undefined): "all" | Role {
+  return TABS.some((tab) => tab.id === value) ? (value as "all" | Role) : "all";
+}
 
 function rel<T>(raw: unknown): T | null {
   return (Array.isArray(raw) ? raw[0] : raw) as T | null;
 }
 
-export default async function UsersPage() {
-  await requireRoles(["admin"]);
+export default async function UsersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ type?: string }>;
+}) {
+  const { type } = await searchParams;
+  const tab = loginTab(type);
+  const me = await requireRoles(["admin"]);
+  const { emails, notice } = await loginEmails();
   const supabase = await createClient();
   const { data: profiles } = await supabase
     .from("profiles")
@@ -28,6 +66,7 @@ export default async function UsersPage() {
   const rows: UserRow[] = (profiles ?? []).map((p) => ({
     id: p.id,
     display_name: p.display_name,
+    email: emails[p.id] ?? "",
     role: p.role,
     title_id: p.title_id,
     title: titleFrom(p.staff_titles),
@@ -44,15 +83,27 @@ export default async function UsersPage() {
   return (
     <div>
       <PageTitle title="Users" />
+      {notice ? (
+        <DismissNote className="mb-3 text-sm text-amber-800">{notice}</DismissNote>
+      ) : null}
       <FitPage>
         <UsersTable
           rows={rows}
+          tab={tab}
+          meId={me.id}
           titles={(titles ?? []).map((title) => ({ id: title.id, name: title.name }))}
           vendors={(vendors ?? []).map((v) => ({ id: v.id, name: v.name }))}
           customers={(customers ?? []).map((c) => ({
             id: c.id,
             name: c.company_name,
           }))}
+        />
+        <NewUserForm
+          key={tab}
+          fixedRole={tab === "all" ? null : tab}
+          titles={(titles ?? []).map((title) => ({ id: title.id, name: title.name }))}
+          vendors={(vendors ?? []).map((v) => ({ id: v.id, name: v.name }))}
+          customers={(customers ?? []).map((c) => ({ id: c.id, name: c.company_name }))}
         />
       </FitPage>
     </div>

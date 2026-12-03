@@ -57,7 +57,7 @@ export default function LoginPage() {
           </DismissNote>
         ) : null}
         <p className="mb-3 text-xs text-stone-500">
-          Use the user from Authentication → Users, not your Cursor password.
+          An admin creates this login on Users.
         </p>
         <label className="mb-3 block text-sm">
           Email

@@ -209,7 +209,7 @@ export type OpenShipmentChoice = {
   priority_id: string | null;
 };
 
-/** Immediate, Rush 1, Rush 2, Normal, in picking order. */
+/** Immediate, Rush 1st, Rush 2nd, Normal, in picking order. */
 export async function loadShipmentPriorities(): Promise<
   ShipmentPriorityChoice[] | { error: string }
 > {

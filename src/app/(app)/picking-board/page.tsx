@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import { enforceDuty, requireRoles } from "@/lib/auth";
+import { dutyAllows, enforceDuty, requireRoles } from "@/lib/auth";
 import { titleFrom, withTitle } from "@/lib/staff-name";
 import { createClient } from "@/lib/supabase/server";
 import { DismissNote } from "@/components/DismissNote";
 import { shipmentStatusLabel } from "@/lib/customer-shipment";
-import { BoardToolbar } from "./BoardToolbar";
-import { PriorityColumns } from "./PriorityColumns";
+import { PickingBoard } from "./PickingBoard";
 
 export const metadata: Metadata = { title: { absolute: "Picking & shipment Board" } };
 
@@ -16,8 +15,11 @@ type BoardRow = {
   shipmentNo: number;
   customer: string;
   picker: string;
+  pickerId: string | null;
   status: string;
+  statusKey: string;
   priority: string;
+  priorityId: string | null;
   prioritySort: number | null;
 };
 
@@ -26,7 +28,9 @@ function one<T>(raw: unknown): T | null {
 }
 
 export default async function PickingBoardPage() {
-  enforceDuty(await requireRoles(["admin", "warehouse", "sales_rep"]), "shipping");
+  const profile = await requireRoles(["admin", "warehouse", "sales_rep"]);
+  enforceDuty(profile, "shipping");
+  const canPick = dutyAllows(profile, "shipping", "edit");
   const supabase = await createClient();
   const [{ data: shipments, error: shipmentsError }, { data: priorities, error: prioritiesError }] =
     await Promise.all([
@@ -64,22 +68,21 @@ export default async function PickingBoardPage() {
     ]),
   );
 
-  const rows: (BoardRow & { priorityId: string | null; statusKey: string })[] = (shipments ?? []).map(
-    (shipment) => {
-      const priority = one<{ name: string; sort_order: number }>(shipment.shipment_priorities);
-      return {
-        id: shipment.id,
-        shipmentNo: shipment.shipment_no,
-        customer: one<{ company_name: string }>(shipment.customers)?.company_name?.trim() || "—",
-        picker: (shipment.picker_id && pickerName.get(shipment.picker_id)) || "—",
-        status: shipmentStatusLabel(shipment.status),
-        statusKey: shipment.status,
-        priorityId: shipment.priority_id,
-        priority: priority?.name?.trim() || "",
-        prioritySort: priority?.sort_order ?? null,
-      };
-    },
-  );
+  const rows: BoardRow[] = (shipments ?? []).map((shipment) => {
+    const priority = one<{ name: string; sort_order: number }>(shipment.shipment_priorities);
+    return {
+      id: shipment.id,
+      shipmentNo: shipment.shipment_no,
+      customer: one<{ company_name: string }>(shipment.customers)?.company_name?.trim() || "—",
+      picker: (shipment.picker_id && pickerName.get(shipment.picker_id)) || "—",
+      pickerId: shipment.picker_id,
+      status: shipmentStatusLabel(shipment.status),
+      statusKey: shipment.status,
+      priorityId: shipment.priority_id,
+      priority: priority?.name?.trim() || "",
+      prioritySort: priority?.sort_order ?? null,
+    };
+  });
 
   const columns = (priorities ?? []).map((priority) => ({
     id: priority.id,
@@ -98,10 +101,28 @@ export default async function PickingBoardPage() {
       return a.shipmentNo - b.shipmentNo;
     });
 
+  const pickerList = canPick
+    ? await supabase
+        .from("profiles")
+        .select("id, display_name, role, shipping, staff_titles ( name )")
+        .in("role", ["admin", "warehouse"])
+        .order("display_name")
+    : { data: [], error: null };
+  if (pickerList.error) {
+    return <DismissNote className="text-sm text-red-700">{pickerList.error.message}</DismissNote>;
+  }
+
   return (
-    <div className="flex h-[calc(100dvh-3rem)] flex-col">
-      <BoardToolbar />
-      <PriorityColumns columns={columns} boxed={boxed} />
-    </div>
+    <PickingBoard
+      columns={columns}
+      boxed={boxed}
+      canPick={canPick}
+      pickers={(pickerList.data ?? [])
+        .filter((person) => person.role === "admin" || person.shipping === "view" || person.shipping === "edit")
+        .map((person) => ({
+          id: person.id,
+          label: withTitle(person.display_name?.trim() || "Staff", titleFrom(person.staff_titles)),
+        }))}
+    />
   );
 }
