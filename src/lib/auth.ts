@@ -60,7 +60,7 @@ export function dutyAllows(profile: Profile, duty: Duty, mode: "view" | "edit" =
 
 /** Where this login starts, and where a refused page sends them. */
 export function homePath(profile: Profile) {
-  if (profile.role === "customer") return "/shop";
+  if (profile.role === "customer") return "/";
   if (profile.role === "sales_rep") return "/customer-orders";
   if (profile.role === "vendor") return "/vendor-advices";
   if (profile.role === "admin" || profile.dashboard === "view") return "/";

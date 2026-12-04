@@ -1,4 +1,5 @@
 import { dutyAllows, type Duty, type Profile, type Role } from "@/lib/auth";
+import { AppMain } from "@/components/layout/AppMain";
 import { HideOnReport } from "@/components/layout/HideOnReport";
 import { MainNav, type NavEntry, type NavLinkItem } from "@/components/layout/MainNav";
 import { SignOutButton } from "@/components/pick/PickListNav";
@@ -87,8 +88,8 @@ const GROUPS: { label: string; links: NavLink[] }[] = [
 /** Customer and vendor pages stay on the top row. */
 const TOP: NavLink[] = [
   { href: "/shop", label: "Shop", roles: ["customer"] },
-  { href: "/my-orders", label: "My orders", roles: ["customer"] },
-  { href: "/orders", label: "Orders", roles: ["customer"] },
+  { href: "/my-orders", label: "My online orders", roles: ["customer"] },
+  { href: "/orders", label: "All orders", roles: ["customer"] },
   { href: "/vendor-cuttings", label: "Cutting orders", roles: ["vendor"] },
   { href: "/vendor-advices", label: "Vendor packing lists", roles: ["vendor"] },
 ];
@@ -144,9 +145,9 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900">
+    <div className="grid min-h-dvh grid-rows-[auto_1fr] bg-stone-50 text-stone-900">
       <HideOnReport>
-        <header className="border-b border-stone-200 bg-white print:hidden">
+        <header className="shrink-0 border-b border-stone-200 bg-white print:hidden">
           <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
             <div>
               <p className="text-lg font-semibold tracking-tight">{tradeName}</p>
@@ -162,7 +163,7 @@ export function AppShell({
           <MainNav entries={entries} userId={userId} />
         </header>
       </HideOnReport>
-      <main className="mx-auto max-w-7xl px-4 py-6 print:max-w-none print:p-0">{children}</main>
+      <AppMain customerHome={profile.role === "customer"}>{children}</AppMain>
     </div>
   );
 }

@@ -114,7 +114,7 @@ export function MyOrdersWorkspace({
     <>
       <FitPage>
         <PageTitle
-          title="My orders"
+          title="My online orders"
           actions={
             <button
               type="button"

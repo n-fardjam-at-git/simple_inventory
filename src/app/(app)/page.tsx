@@ -8,6 +8,15 @@ import { cuttingOrderLabel } from "@/lib/cutting-order";
 export default async function DashboardPage() {
   const profile = await getProfile();
   if (!profile) redirect("/login");
+  if (profile.role === "customer") {
+    return (
+      <img
+        src="/landing/showroom.jpg"
+        alt="A tailored clothing showroom"
+        className="block h-full min-h-[calc(100dvh-6.75rem)] w-full object-cover"
+      />
+    );
+  }
   const home = homePath(profile);
   if (home !== "/") redirect(home);
   if (profile.role !== "admin" && profile.dashboard !== "view") {

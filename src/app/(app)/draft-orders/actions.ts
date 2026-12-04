@@ -229,7 +229,7 @@ export async function submitProposal(id: string) {
   const found = await repDraft(supabase, id, profile.id);
   if (!found) return "That proposal can no longer be changed.";
   if (await customerHasLogin(supabase, found.customer)) {
-    return "This customer sends the order from My orders.";
+    return "This customer sends the order from My online orders.";
   }
   const { error } = await supabase
     .from("customer_order_requests")
