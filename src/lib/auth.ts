@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export type Role = "admin" | "warehouse" | "sales_rep" | "customer" | "vendor";
 
-export type Duty = "stock" | "sales" | "shipping" | "production";
+export type Duty = "dashboard" | "stock" | "sales" | "shipping" | "production";
 
 export type Access = "off" | "view" | "edit";
 
@@ -11,6 +11,8 @@ export type Profile = {
   id: string;
   role: Role;
   display_name: string;
+  /** Warehouse only. Off hides Dashboard. There is no Edit. */
+  dashboard: "off" | "view";
   stock: Access;
   sales: Access;
   shipping: Access;
@@ -31,7 +33,7 @@ export async function getProfile(): Promise<Profile | null> {
   if (!user) return null;
   const { data } = await supabase
     .from("profiles")
-    .select("id, role, display_name, stock, sales, shipping, production")
+    .select("id, role, display_name, dashboard, stock, sales, shipping, production")
     .eq("id", user.id)
     .maybeSingle();
   if (!data) return null;
@@ -39,6 +41,7 @@ export async function getProfile(): Promise<Profile | null> {
     id: data.id,
     role: data.role as Role,
     display_name: data.display_name,
+    dashboard: data.dashboard === "view" ? "view" : "off",
     stock: accessLevel(data.stock),
     sales: accessLevel(data.sales),
     shipping: accessLevel(data.shipping),
@@ -55,9 +58,24 @@ export function dutyAllows(profile: Profile, duty: Duty, mode: "view" | "edit" =
   return level === "view" || level === "edit";
 }
 
+/** Where this login starts, and where a refused page sends them. */
+export function homePath(profile: Profile) {
+  if (profile.role === "customer") return "/shop";
+  if (profile.role === "sales_rep") return "/customer-orders";
+  if (profile.role === "vendor") return "/vendor-advices";
+  if (profile.role === "admin" || profile.dashboard === "view") return "/";
+  const areas: { duty: Duty; href: string }[] = [
+    { duty: "stock", href: "/products" },
+    { duty: "sales", href: "/customers" },
+    { duty: "shipping", href: "/pick-list" },
+    { duty: "production", href: "/cutting-orders" },
+  ];
+  return areas.find((area) => dutyAllows(profile, area.duty))?.href ?? "/";
+}
+
 /** A warehouse login without this duty leaves the page. Admin and other roles stay. */
 export function enforceDuty(profile: Profile, duty: Duty, mode: "view" | "edit" = "view") {
-  if (profile.role === "warehouse" && !dutyAllows(profile, duty, mode)) redirect("/");
+  if (profile.role === "warehouse" && !dutyAllows(profile, duty, mode)) redirect(homePath(profile));
 }
 
 export async function requireUser() {
@@ -68,7 +86,7 @@ export async function requireUser() {
 
 export async function requireRoles(roles: Role[]) {
   const profile = await requireUser();
-  if (!roles.includes(profile.role)) redirect("/");
+  if (!roles.includes(profile.role)) redirect(homePath(profile));
   return profile;
 }
 

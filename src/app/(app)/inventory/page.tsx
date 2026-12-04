@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { dutyAllows, enforceDuty, requireUser } from "@/lib/auth";
+import { dutyAllows, enforceDuty, homePath, requireUser } from "@/lib/auth";
 import { loadInventoryBoards } from "@/lib/products";
 import { createClient } from "@/lib/supabase/server";
 import { asSeasonRows } from "@/lib/season";
@@ -8,7 +8,7 @@ import { InventoryWorkspace } from "./InventoryWorkspace";
 export default async function InventoryPage() {
   const profile = await requireUser();
   if (profile.role === "warehouse") enforceDuty(profile, "stock");
-  if (profile.role === "customer" || profile.role === "vendor") redirect("/");
+  if (profile.role === "customer" || profile.role === "vendor") redirect(homePath(profile));
   const boards = await loadInventoryBoards();
   const canEdit = dutyAllows(profile, "stock", "edit");
   const supabase = await createClient();

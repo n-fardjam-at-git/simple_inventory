@@ -53,7 +53,7 @@ export default async function UsersPage({
   const { data: profiles } = await supabase
     .from("profiles")
     .select(
-      "id, display_name, role, title_id, staff_titles ( name ), vendor_id, customer_id, stock, sales, shipping, production, vendors ( name ), customers!profiles_customer_id_fkey ( company_name )",
+      "id, display_name, role, title_id, staff_titles ( name ), vendor_id, customer_id, dashboard, stock, sales, shipping, production, vendors ( name ), customers!profiles_customer_id_fkey ( company_name )",
     )
     .order("display_name");
   const { data: titles } = await supabase.from("staff_titles").select("id, name").order("name");
@@ -74,6 +74,7 @@ export default async function UsersPage({
     customer_id: p.customer_id,
     vendor_name: rel<{ name: string }>(p.vendors)?.name ?? null,
     customer_name: rel<{ company_name: string }>(p.customers)?.company_name ?? null,
+    dashboard: p.dashboard === "view" ? "view" : "off",
     stock: p.stock === "view" || p.stock === "edit" ? p.stock : "off",
     sales: p.sales === "view" || p.sales === "edit" ? p.sales : "off",
     shipping: p.shipping === "view" || p.shipping === "edit" ? p.shipping : "off",

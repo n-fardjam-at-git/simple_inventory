@@ -10,6 +10,10 @@ import { deleteLogin, updateProfile } from "./actions";
 import type { Access, Role } from "@/lib/auth";
 
 const DUTIES = ["stock", "sales", "shipping", "production"] as const;
+const DASHBOARD: { id: "off" | "view"; label: string }[] = [
+  { id: "off", label: "Off" },
+  { id: "view", label: "View" },
+];
 const ACCESS: { id: Access; label: string }[] = [
   { id: "off", label: "Off" },
   { id: "view", label: "View" },
@@ -35,6 +39,7 @@ export type UserRow = {
   customer_id: string | null;
   vendor_name: string | null;
   customer_name: string | null;
+  dashboard: "off" | "view";
   stock: Access;
   sales: Access;
   shipping: Access;
@@ -121,6 +126,7 @@ export function UsersTable({
               {showTitle ? <th>Title</th> : null}
               {showDuties ? (
                 <>
+                  <th>Dashboard</th>
                   <th>Stock</th>
                   <th>Sales</th>
                   <th>Shipping</th>
@@ -220,6 +226,7 @@ function UserEditRow({
   const [titleId, setTitleId] = useState(row.title_id ?? "");
   const [vendorId, setVendorId] = useState(row.vendor_id ?? "");
   const [customerId, setCustomerId] = useState(row.customer_id ?? "");
+  const [dashboard, setDashboard] = useState<"off" | "view">(row.dashboard);
   const [stock, setStock] = useState<Access>(row.stock);
   const [sales, setSales] = useState<Access>(row.sales);
   const [shipping, setShipping] = useState<Access>(row.shipping);
@@ -244,6 +251,7 @@ function UserEditRow({
     titleId !== (row.title_id ?? "") ||
     vendorId !== (row.vendor_id ?? "") ||
     customerId !== (row.customer_id ?? "") ||
+    dashboard !== row.dashboard ||
     stock !== row.stock ||
     sales !== row.sales ||
     shipping !== row.shipping ||
@@ -263,6 +271,7 @@ function UserEditRow({
             title_id: titleId,
             vendor_id: vendorId,
             customer_id: customerId,
+            dashboard,
             stock,
             sales,
             shipping,
@@ -294,6 +303,7 @@ function UserEditRow({
       setTitleId(row.title_id ?? "");
       setVendorId(row.vendor_id ?? "");
       setCustomerId(row.customer_id ?? "");
+      setDashboard(row.dashboard);
       setStock(row.stock);
       setSales(row.sales);
       setShipping(row.shipping);
@@ -360,6 +370,30 @@ function UserEditRow({
           "—"
         )}
       </td>
+      ) : null}
+      {showDuties ? (
+        <td>
+          {role === "warehouse" ? (
+            editing ? (
+              <select
+                aria-label="Dashboard"
+                className="rounded border px-1 py-0.5"
+                value={dashboard}
+                onChange={(e) => setDashboard(e.target.value === "view" ? "view" : "off")}
+              >
+                {DASHBOARD.map((choice) => (
+                  <option key={choice.id} value={choice.id}>
+                    {choice.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              DASHBOARD.find((choice) => choice.id === dashboard)?.label
+            )
+          ) : (
+            "—"
+          )}
+        </td>
       ) : null}
       {showDuties
         ? DUTIES.map((duty) => (

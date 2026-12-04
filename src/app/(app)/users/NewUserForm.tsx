@@ -17,6 +17,11 @@ const ROLES: { id: Role; label: string }[] = [
   { id: "vendor", label: "Vendor" },
 ];
 
+const DASHBOARD = [
+  ["off", "Off"],
+  ["view", "View"],
+] as const;
+
 const DUTIES = [
   ["stock", "Stock"],
   ["sales", "Sales"],
@@ -137,6 +142,13 @@ export function NewUserForm({
       </div>
       {role === "warehouse" ? (
         <div className="flex flex-wrap items-center gap-2">
+          <select name="dashboard" aria-label="Dashboard" defaultValue="view" className="rounded border px-1 py-1">
+            {DASHBOARD.map(([id, label]) => (
+              <option key={id} value={id}>
+                Dashboard {label}
+              </option>
+            ))}
+          </select>
           {DUTIES.map(([id, label]) => (
             <select
               key={id}

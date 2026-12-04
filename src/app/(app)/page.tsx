@@ -1,13 +1,23 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getProfile } from "@/lib/auth";
+import { getProfile, homePath } from "@/lib/auth";
 import { PageTitle, Card } from "@/components/ui";
 import { cuttingOrderLabel } from "@/lib/cutting-order";
 
 export default async function DashboardPage() {
   const profile = await getProfile();
-  if (profile?.role === "vendor") redirect("/vendor-advices");
+  if (!profile) redirect("/login");
+  const home = homePath(profile);
+  if (home !== "/") redirect(home);
+  if (profile.role !== "admin" && profile.dashboard !== "view") {
+    return (
+      <div>
+        <PageTitle title="Dashboard" />
+        <p className="text-sm text-stone-500">Nothing is open for this login.</p>
+      </div>
+    );
+  }
   const supabase = await createClient();
   const { data: inventory } = await supabase
     .from("inventory")

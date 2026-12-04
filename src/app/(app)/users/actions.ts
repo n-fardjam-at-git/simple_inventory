@@ -35,6 +35,7 @@ type Party = {
   vendor_id: string | null;
   customer_id: string | null;
   title_id: string | null;
+  dashboard: "off" | "view";
   stock: Access;
   sales: Access;
   shipping: Access;
@@ -46,6 +47,7 @@ function partyFrom(input: {
   title_id: string;
   vendor_id: string;
   customer_id: string;
+  dashboard: string;
   stock: string;
   sales: string;
   shipping: string;
@@ -69,6 +71,7 @@ function partyFrom(input: {
     vendor_id,
     customer_id,
     title_id: role === "warehouse" && titleId ? titleId : null,
+    dashboard: role === "warehouse" && input.dashboard === "view" ? "view" : "off",
     stock: role === "warehouse" ? access(input.stock) : "off",
     sales: role === "warehouse" ? access(input.sales) : "off",
     shipping: role === "warehouse" ? access(input.shipping) : "off",
@@ -96,6 +99,7 @@ export async function createLogin(formData: FormData) {
     title_id: String(formData.get("title_id") ?? ""),
     vendor_id: String(formData.get("vendor_id") ?? ""),
     customer_id: String(formData.get("customer_id") ?? ""),
+    dashboard: String(formData.get("dashboard") ?? ""),
     stock: String(formData.get("stock") ?? ""),
     sales: String(formData.get("sales") ?? ""),
     shipping: String(formData.get("shipping") ?? ""),
@@ -127,6 +131,7 @@ export async function createLogin(formData: FormData) {
       vendor_id: party.vendor_id,
       customer_id: party.customer_id,
       title_id: party.title_id,
+      dashboard: party.dashboard,
       stock: party.stock,
       sales: party.sales,
       shipping: party.shipping,
@@ -152,6 +157,7 @@ export async function updateProfile(
     title_id: string;
     vendor_id: string;
     customer_id: string;
+    dashboard: string;
     stock: string;
     sales: string;
     shipping: string;
@@ -194,6 +200,7 @@ export async function updateProfile(
       ...(party.role === "warehouse"
         ? {
             title_id: party.title_id,
+            dashboard: party.dashboard,
             stock: party.stock,
             sales: party.sales,
             shipping: party.shipping,

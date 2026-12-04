@@ -8,7 +8,8 @@ type NavLink = NavLinkItem & { roles: Role[]; duty?: Duty };
 const DASHBOARD: NavLink = {
   href: "/",
   label: "Dashboard",
-  roles: ["admin", "warehouse", "sales_rep", "customer"],
+  roles: ["admin", "warehouse"],
+  duty: "dashboard",
 };
 
 /** Staff groups. A group is omitted when this role has no page in it. */
