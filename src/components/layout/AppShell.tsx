@@ -2,6 +2,7 @@ import { dutyAllows, type Duty, type Profile, type Role } from "@/lib/auth";
 import { AppMain } from "@/components/layout/AppMain";
 import { HideOnReport } from "@/components/layout/HideOnReport";
 import { MainNav, type NavEntry, type NavLinkItem } from "@/components/layout/MainNav";
+import { StaffNavProvider } from "@/components/layout/StaffNav";
 import { SignOutButton } from "@/components/pick/PickListNav";
 
 type NavLink = NavLinkItem & { roles: Role[]; duty?: Duty };
@@ -18,35 +19,36 @@ const GROUPS: { label: string; links: NavLink[] }[] = [
   {
     label: "Stock",
     links: [
-      { href: "/products", label: "Products", roles: ["admin", "warehouse", "sales_rep"], duty: "stock" },
       { href: "/inventory", label: "Inventory", roles: ["admin", "warehouse", "sales_rep"], duty: "stock" },
+      { href: "/products", label: "Products", roles: ["admin", "warehouse", "sales_rep"], duty: "stock" },
       { href: "/alerts", label: "Alerts", roles: ["admin", "warehouse", "sales_rep"], duty: "stock" },
     ],
   },
   {
     label: "Sales",
     links: [
+      { href: "/customer-orders", label: "Customer orders", roles: ["admin", "warehouse", "sales_rep"], duty: "sales" },
       { href: "/customers", label: "Customers", roles: ["admin", "warehouse", "sales_rep"], duty: "sales" },
       { href: "/draft-orders", label: "Draft orders", roles: ["admin", "warehouse", "sales_rep"], duty: "sales" },
-      { href: "/customer-orders", label: "Customer orders", roles: ["admin", "warehouse", "sales_rep"], duty: "sales" },
+      { href: "/sales-analysis", label: "Sales analysis", roles: ["admin"] },
     ],
   },
   {
     label: "Shipping",
     links: [
-      { href: "/pick-list", label: "Pick list", roles: ["admin", "warehouse"], duty: "shipping", pickList: true },
-      {
-        href: "/customer-shipments",
-        label: "Customer shipments",
-        roles: ["admin", "warehouse", "sales_rep"],
-        duty: "shipping",
-      },
       {
         href: "/picking-board",
         label: "Picking & shipment Board",
         roles: ["admin", "warehouse", "sales_rep"],
         duty: "shipping",
         newTab: true,
+      },
+      { href: "/pick-list", label: "Pick list", roles: ["admin", "warehouse"], duty: "shipping", pickList: true },
+      {
+        href: "/customer-shipments",
+        label: "Customer shipments",
+        roles: ["admin", "warehouse", "sales_rep"],
+        duty: "shipping",
       },
     ],
   },
@@ -79,6 +81,7 @@ const GROUPS: { label: string; links: NavLink[] }[] = [
       { href: "/staff-titles", label: "Titles", roles: ["admin"] },
       { href: "/payment-terms", label: "Terms", roles: ["admin"] },
       { href: "/shipment-methods", label: "Shipping methods", roles: ["admin"] },
+      { href: "/analysis-parameters", label: "Analysis parameters", roles: ["admin"] },
       { href: "/import-templates", label: "Import templates", roles: ["admin"] },
       { href: "/import", label: "Import", roles: ["admin"] },
     ],
@@ -163,7 +166,9 @@ export function AppShell({
           <MainNav entries={entries} userId={userId} />
         </header>
       </HideOnReport>
-      <AppMain customerHome={profile.role === "customer"}>{children}</AppMain>
+      <StaffNavProvider entries={entries} userId={userId}>
+        <AppMain customerHome={profile.role === "customer"}>{children}</AppMain>
+      </StaffNavProvider>
     </div>
   );
 }

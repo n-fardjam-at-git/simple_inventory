@@ -1,4 +1,5 @@
 import type { PackingLine, ShipmentPackingReport } from "@/lib/customer-shipment-packing";
+import { formatPercent } from "@/lib/order-summary";
 import { shipmentStatusLabel } from "@/lib/customer-shipment";
 import { PRODUCT_TYPE, productTypeLabel } from "@/lib/product-type";
 import { isNoDropAxis } from "@/lib/size-code";
@@ -340,8 +341,15 @@ export async function saveShipmentPackingPdf(report: ShipmentPackingReport, file
           text(charge.name, x, yy + 9);
           text(productTypeLabel(charge.type), cols.type, yy + 9);
           text(orderLabel(charge.order_no), cols.order, yy + 9);
-          if (charge.type !== PRODUCT_TYPE.freight) text(String(charge.ordered), cols.qty, yy + 9, { align: "right" });
-          text(usd.format(charge.price ?? 0), cols.price, yy + 9, { align: "right" });
+          if (charge.type !== PRODUCT_TYPE.freight && charge.charge_rate == null) {
+            text(String(charge.ordered), cols.qty, yy + 9, { align: "right" });
+          }
+          text(
+            charge.charge_rate != null ? formatPercent(charge.charge_rate) : usd.format(charge.price ?? 0),
+            cols.price,
+            yy + 9,
+            { align: "right" },
+          );
           text(usd.format(charge.extended), cols.ext, yy + 9, { bold: true, align: "right" });
         }
         yy += 12;

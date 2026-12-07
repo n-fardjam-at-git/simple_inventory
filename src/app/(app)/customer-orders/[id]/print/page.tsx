@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { enforceDuty, requireRoles } from "@/lib/auth";
 import { loadCustomerOrderReport, type OrderReportLine } from "@/lib/customer-order-report";
+import { formatPercent } from "@/lib/order-summary";
 import { orderStatusLabel } from "@/lib/customer-order";
 import { safeFileName } from "@/lib/file-name";
 import { PRODUCT_TYPE, productTypeLabel } from "@/lib/product-type";
@@ -314,10 +315,14 @@ export default async function CustomerOrderPrintPage({
                             <td className="py-0.5">{productTypeLabel(charge.type)}</td>
                             <td className="py-0.5">{orderStatusLabel(charge.status)}</td>
                             <td className="py-0.5 text-right tabular-nums">
-                              {charge.type === PRODUCT_TYPE.freight ? "" : charge.ordered}
+                              {charge.type === PRODUCT_TYPE.freight || charge.charge_rate != null
+                                ? ""
+                                : charge.ordered}
                             </td>
                             <td className="py-0.5 text-right tabular-nums">
-                              {usd.format(charge.price)}
+                              {charge.charge_rate != null
+                                ? formatPercent(charge.charge_rate)
+                                : usd.format(charge.price)}
                             </td>
                             <td className="py-0.5 text-right font-semibold tabular-nums">
                               {usd.format(charge.extended)}

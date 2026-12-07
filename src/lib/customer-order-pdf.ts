@@ -1,4 +1,5 @@
 import type { CustomerOrderReport, OrderReportLine } from "@/lib/customer-order-report";
+import { formatPercent } from "@/lib/order-summary";
 import { orderStatusLabel } from "@/lib/customer-order";
 import { PRODUCT_TYPE, productTypeLabel } from "@/lib/product-type";
 import { isNoDropAxis } from "@/lib/size-code";
@@ -396,10 +397,15 @@ export async function saveCustomerOrderPdf(
           text(charge.name, x, yy + 9);
           text(productTypeLabel(charge.type), cols.type, yy + 9);
           text(orderStatusLabel(charge.status), cols.status, yy + 9);
-          if (charge.type !== PRODUCT_TYPE.freight) {
+          if (charge.type !== PRODUCT_TYPE.freight && charge.charge_rate == null) {
             text(String(charge.ordered), cols.qty, yy + 9, { align: "right" });
           }
-          text(usd.format(charge.price), cols.price, yy + 9, { align: "right" });
+          text(
+            charge.charge_rate != null ? formatPercent(charge.charge_rate) : usd.format(charge.price),
+            cols.price,
+            yy + 9,
+            { align: "right" },
+          );
           text(usd.format(charge.extended), cols.ext, yy + 9, { bold: true, align: "right" });
         }
         yy += 12;

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { parseCellFields } from "@/lib/products";
 import { INSTOCK, parseAvailabilityValue } from "@/lib/season";
+import { rateFromPercent } from "@/lib/order-summary";
 import { toSentenceCase } from "@/lib/text-case";
 import { resolveProductDropIds } from "@/lib/size-code";
 
@@ -108,8 +109,15 @@ export async function createProduct(formData: FormData) {
   const supabase = await createClient();
   const type = Number(formData.get("type") ?? 1);
   const price = Number(formData.get("standard_price") ?? 0);
+  const percentCharge = type === 2 && String(formData.get("charge_basis") ?? "") === "percent";
+  const chargeRate = percentCharge ? rateFromPercent(Number(formData.get("charge_percent"))) : null;
 
   if (type === 2 || type === 3) {
+    if (percentCharge && chargeRate == null) {
+      redirect(
+        "/products/charges/new?error=" + encodeURIComponent("Enter a percent from 0 to 100."),
+      );
+    }
     const { data: product, error } = await supabase
       .from("products")
       .insert({
@@ -118,7 +126,8 @@ export async function createProduct(formData: FormData) {
         lot_id: null,
         model_id: null,
         size_chart_id: null,
-        standard_price: price,
+        standard_price: percentCharge ? 0 : price,
+        charge_rate: chargeRate,
         published: true,
       })
       .select("id")
@@ -127,6 +136,12 @@ export async function createProduct(formData: FormData) {
       redirect(
         "/products/charges/new?error=" +
           encodeURIComponent("Freight already exists. There can be only one freight product."),
+      );
+    }
+    if (error?.message?.includes("charge_rate")) {
+      redirect(
+        "/products/charges/new?error=" +
+          encodeURIComponent("Run the percent surcharge SQL (0082) in the editor, then try again."),
       );
     }
     if (error || !product) {
@@ -278,13 +293,16 @@ export async function updateProductRow(
     price_stage?: number;
     availability?: string | null;
     collection_id?: string | null;
+    /** Set on a surcharge. Null keeps a quantity × price charge. */
+    charge_rate?: number | null;
   },
 ) {
   const supabase = await createClient();
   const patch: Record<string, unknown> = {
-    standard_price: values.standard_price,
+    standard_price: values.charge_rate != null ? 0 : values.standard_price,
     is_active: values.is_active,
   };
+  if (values.charge_rate !== undefined) patch.charge_rate = values.charge_rate;
   if (values.name !== undefined) patch.name = toSentenceCase(values.name.trim());
   if (values.price_stage !== undefined) {
     patch.price_stage =

@@ -36,6 +36,7 @@ function toLine(line: DraftOrderLine): OrderProductLine {
     type: line.type,
     qty: line.qty,
     price: line.price,
+    charge_rate: line.charge_rate ?? null,
     label: line.name,
     item_id: line.item_id,
     item_name: line.item || "Item",

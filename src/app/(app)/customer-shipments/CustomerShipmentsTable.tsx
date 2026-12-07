@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ComboBox } from "@/components/ComboBox";
 import { DismissNote } from "@/components/DismissNote";
+import { EmptyDetails } from "@/components/list/EmptyDetails";
 import { FitList } from "@/components/list/FitList";
 import { RowButtons, SelectableRow, useList } from "@/components/list/ListTable";
 import { Btn, Card } from "@/components/ui";
@@ -348,7 +349,7 @@ function ShipmentDetailsPanel({
           <ShipmentSummaryGroup lines={lines} onOpen={onOpen} />
         </>
       ) : (
-        <p className="m-auto text-sm text-stone-500">Select a shipment.</p>
+        <EmptyDetails src="/landing/shipping.jpg" label="Select a shipment." />
       )}
     </div>
   );

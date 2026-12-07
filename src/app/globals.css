@@ -59,6 +59,76 @@ body {
   padding-bottom: 0.35rem;
 }
 
+/* Sheet: a Fit List ruled as a table. Columns that belong together share a tint. */
+.list-table.sheet {
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+.list-table.sheet > thead > tr > th,
+.list-table.sheet > tbody > tr > td {
+  border: 1px solid #d6d3d1;
+  padding: 0.3rem 0.5rem;
+  vertical-align: middle;
+}
+
+.list-table.sheet > thead > tr > th {
+  background-color: #e7e5e4;
+  font-weight: 500;
+}
+
+.list-table.sheet > tbody > tr > td:first-child {
+  padding-left: 0.75rem;
+}
+
+.list-table.sheet > tbody > tr:nth-child(even) > td {
+  background-color: #fff;
+}
+
+.list-table.sheet > thead > tr > th.sheet-stock {
+  background-color: #e0f2fe;
+}
+
+.list-table.sheet > tbody > tr > td.sheet-stock {
+  background-color: #f0f9ff;
+}
+
+.list-table.sheet > thead > tr > th.sheet-sales {
+  background-color: #d1fae5;
+}
+
+.list-table.sheet > tbody > tr > td.sheet-sales {
+  background-color: #ecfdf5;
+}
+
+.list-table.sheet > thead > tr > th.sheet-open {
+  background-color: #fef3c7;
+}
+
+.list-table.sheet > tbody > tr > td.sheet-open {
+  background-color: #fffbeb;
+}
+
+.list-table.sheet > thead > tr > th.sheet-reorder {
+  background-color: #ede9fe;
+}
+
+.list-table.sheet > tbody > tr > td.sheet-reorder {
+  background-color: #f5f3ff;
+}
+
+.list-table.sheet > tbody > tr.is-selected > td {
+  background-color: #ccfbf1;
+}
+
+/* A blank row between one lot number and the next. */
+.list-table.sheet > tbody > tr.sheet-lot-gap > td {
+  height: 0.7rem;
+  padding: 0;
+  border-color: transparent;
+  background-color: #fff;
+}
+
 .list-table > tbody > tr.list-group > th {
   border: 1px solid #a8a29e;
   background-color: #d6d3d1;

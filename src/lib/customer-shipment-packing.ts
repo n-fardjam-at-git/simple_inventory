@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCompanyName } from "@/lib/company";
 import { isNoDropAxis, visibleDrops } from "@/lib/size-code";
 import { PRODUCT_TYPE } from "@/lib/product-type";
-import { summarizeOrder, type OrderTotals } from "@/lib/order-summary";
+import { applyPercentCharges, summarizeOrder, type OrderTotals } from "@/lib/order-summary";
 
 function one<T>(raw: unknown): T | null {
   return (Array.isArray(raw) ? raw[0] : raw) as T | null;
@@ -55,6 +55,8 @@ export type PackingLine = {
   cells: PackingCell[];
   ordered: number;
   extended: number;
+  /** Surcharge rate as a fraction. Null is a quantity × price charge. */
+  charge_rate: number | null;
 };
 
 export type PackingOrder = { order_no: number; po_no: string | null };
@@ -95,7 +97,7 @@ export async function loadShipmentPacking(
   const { data: lineRows } = await supabase
     .from("customer_shipment_products")
     .select(
-      "id, customer_order_id, product_id, qty, price, products ( name, type, lots ( article, colors ( name ), patterns ( name ), contents ( name ) ), models ( name, items ( name ) ) ), customer_orders ( order_no, po_no ), customer_shipment_cells ( size_id, drop_id, qty, price )",
+      "id, customer_order_id, product_id, qty, price, charge_rate, products ( name, type, lots ( article, colors ( name ), patterns ( name ), contents ( name ) ), models ( name, items ( name ) ) ), customer_orders ( order_no, po_no ), customer_shipment_cells ( size_id, drop_id, qty, price )",
     )
     .eq("customer_shipment_id", shipmentId);
 
@@ -154,7 +156,7 @@ export async function loadShipmentPacking(
     : { data: [] as { product_id: string; size_chart_drops: unknown }[] };
 
   type Named = { name: string | null };
-  const lines: PackingLine[] = (lineRows ?? []).map((line) => {
+  const lines: PackingLine[] = applyPercentCharges((lineRows ?? []).map((line) => {
     const product = one<{
       name: string | null;
       type: number | null;
@@ -254,8 +256,9 @@ export async function loadShipmentPacking(
       cells: merchandise ? cells : [],
       ordered,
       extended,
+      charge_rate: line.charge_rate == null ? null : Number(line.charge_rate),
     };
-  });
+  }));
 
   const byOrderThenName = (a: PackingLine, b: PackingLine) =>
     (a.order_no ?? Number.MAX_SAFE_INTEGER) - (b.order_no ?? Number.MAX_SAFE_INTEGER) ||
@@ -280,6 +283,7 @@ export async function loadShipmentPacking(
       extended: line.extended,
       shipped: 0,
       shipped_value: 0,
+      charge_rate: line.charge_rate,
     })),
   );
 

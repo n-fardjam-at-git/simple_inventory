@@ -20,6 +20,30 @@ function SysImage({
   );
 }
 
+export function SysGear({ className }: { className?: string }) {
+  return (
+    <SysImage className={className}>
+      <g transform="translate(28 28)">
+        {[0, 45, 90, 135, 180, 225, 270, 315].map((angle) => (
+          <rect
+            key={angle}
+            x="-3.2"
+            y="-22"
+            width="6.4"
+            height="9"
+            rx="1.4"
+            fill="#D97706"
+            transform={`rotate(${angle})`}
+          />
+        ))}
+        <circle r="12" fill="#F59E0B" />
+        <circle r="7" fill="#FEF3C7" />
+        <circle r="3.2" fill="#D97706" />
+      </g>
+    </SysImage>
+  );
+}
+
 export function SysPrint({ className }: { className?: string }) {
   return (
     <SysImage className={className}>
@@ -192,6 +216,65 @@ export function SysSurcharge({ className }: { className?: string }) {
         <linearGradient id={badge} x1="24" y1="24" x2="44" y2="44" gradientUnits="userSpaceOnUse">
           <stop stopColor="#38BDF8" />
           <stop offset="1" stopColor="#0284C7" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
+/** Platinum card for a percent surcharge. 56px tall, wider than the square charge marks. */
+export function SysPercent({ className }: { className?: string }) {
+  const uid = useId().replace(/:/g, "");
+  const plate = `${uid}-plate`;
+  return (
+    <svg
+      className={`block h-[56px] w-[90px] shrink-0 drop-shadow-[0_4px_12px_rgba(71,85,105,0.3)] ${className ?? ""}`}
+      viewBox="0 0 90 56"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      role="img"
+      aria-label="Percent surcharge"
+    >
+      <rect x="3" y="4" width="84" height="48" rx="8" fill={`url(#${plate})`} />
+      <rect x="3.5" y="4.5" width="83" height="47" rx="7.5" stroke="#F1F5F9" strokeOpacity="0.7" strokeWidth="1" />
+      <path
+        d="M11 4.5H79C83.1421 4.5 86.5 7.85786 86.5 12V24C62 18 28 18 3.5 24V12C3.5 7.85786 6.85786 4.5 11 4.5Z"
+        fill="#FFFFFF"
+        fillOpacity="0.28"
+      />
+      <rect x="11" y="14" width="13" height="10" rx="2" fill="#F8FAFC" fillOpacity="0.9" stroke="#64748B" strokeWidth="0.75" />
+      <line x1="15.5" y1="14" x2="15.5" y2="24" stroke="#64748B" strokeWidth="0.6" strokeOpacity="0.6" />
+      <line x1="19.5" y1="14" x2="19.5" y2="24" stroke="#64748B" strokeWidth="0.6" strokeOpacity="0.6" />
+      <line x1="11" y1="19" x2="24" y2="19" stroke="#64748B" strokeWidth="0.6" strokeOpacity="0.6" />
+      <path d="M74 15.5C75.2 17 75.2 19 74 20.5" stroke="#FFFFFF" strokeOpacity="0.9" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M76.5 14C78.3 16.3 78.3 19.7 76.5 22" stroke="#FFFFFF" strokeOpacity="0.9" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M79 12.5C81.4 15.6 81.4 20.4 79 23.5" stroke="#FFFFFF" strokeOpacity="0.9" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx="12.5" cy="41" r="1.2" fill="#FFFFFF" fillOpacity="0.85" />
+      <circle cx="16.5" cy="41" r="1.2" fill="#FFFFFF" fillOpacity="0.85" />
+      <circle cx="20.5" cy="41" r="1.2" fill="#FFFFFF" fillOpacity="0.85" />
+      <circle cx="24.5" cy="41" r="1.2" fill="#FFFFFF" fillOpacity="0.85" />
+      <text
+        x="29"
+        y="43.5"
+        fill="#FFFFFF"
+        fontFamily="-apple-system, BlinkMacSystemFont, 'SF Pro Text', monospace"
+        fontWeight="600"
+        fontSize="7.5"
+        letterSpacing="0.5"
+      >
+        4829
+      </text>
+      <circle cx="65" cy="39" r="7.5" fill="#EF4444" />
+      <circle cx="74" cy="39" r="7.5" fill="#FBBF24" fillOpacity="0.95" />
+      <path
+        d="M69.5 32.98C71.33 34.35 72.5 36.54 72.5 39C72.5 41.46 71.33 43.65 69.5 45.02C67.67 43.65 66.5 41.46 66.5 39C66.5 36.54 67.67 34.35 69.5 32.98Z"
+        fill="#F97316"
+      />
+      <defs>
+        <linearGradient id={plate} x1="3" y1="4" x2="87" y2="52" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#CBD5E1" />
+          <stop offset="0.55" stopColor="#94A3B8" />
+          <stop offset="1" stopColor="#64748B" />
         </linearGradient>
       </defs>
     </svg>

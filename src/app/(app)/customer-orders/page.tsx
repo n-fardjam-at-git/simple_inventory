@@ -4,6 +4,7 @@ import { CustomerOrdersWorkspace } from "./CustomerOrdersWorkspace";
 import type { CustomerOrderRow } from "./CustomerOrdersTable";
 import type { CatalogChoice, ChargeChoice, OrderProductLine, SetItem } from "./OrderProductsPanel";
 import type { Cell, MatrixDrop, MatrixSize } from "@/components/matrix/QtyMatrix";
+import { formatPercent } from "@/lib/order-summary";
 import { asSeasonRows } from "@/lib/season";
 import { SHIPMENT_OPEN_STATUS } from "@/lib/customer-shipment";
 import { orderShipKey } from "@/lib/pick-list";
@@ -85,7 +86,7 @@ export default async function CustomerOrdersPage({
   const { data: lineRows } = await supabase
     .from("customer_order_products")
     .select(
-      "customer_order_id, product_id, price, qty, status, products ( name, type, size_chart_id, models ( name, item_id, items ( name ) ) )",
+      "customer_order_id, product_id, price, qty, charge_rate, status, products ( name, type, size_chart_id, models ( name, item_id, items ( name ) ) )",
     );
   const { data: cellRows } = await supabase
     .from("customer_order_cells")
@@ -98,7 +99,7 @@ export default async function CustomerOrdersPage({
     .order("name");
   const { data: chargeRows } = await supabase
     .from("products")
-    .select("id, type, name, standard_price")
+    .select("id, type, name, standard_price, charge_rate")
     .in("type", [2, 3])
     .eq("is_active", true)
     .order("type")
@@ -283,6 +284,7 @@ export default async function CustomerOrdersPage({
       type,
       qty: line.qty == null ? null : Number(line.qty),
       price: Number(line.price ?? 0),
+      charge_rate: line.charge_rate == null ? null : Number(line.charge_rate),
       label:
         product?.name?.trim() ||
         (type === 1 ? model?.name?.trim() || "Product" : "Charge"),
@@ -307,7 +309,11 @@ export default async function CustomerOrdersPage({
     id: product.id,
     type: product.type,
     price: Number(product.standard_price ?? 0),
-    label: product.name?.trim() || "Charge",
+    charge_rate: product.charge_rate == null ? null : Number(product.charge_rate),
+    label:
+      product.charge_rate == null
+        ? product.name?.trim() || "Charge"
+        : `${product.name?.trim() || "Charge"} · ${formatPercent(Number(product.charge_rate))}`,
   }));
   const catalog: CatalogChoice[] = (catalogRows ?? []).map((product) => {
     const model = one<{ name: string | null; item_id: string | null }>(product.models);

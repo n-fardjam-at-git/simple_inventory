@@ -84,7 +84,13 @@ export async function addRequestProduct(
   return null;
 }
 
-export async function addRequestCharge(requestId: string, productId: string, price: number, qty: number) {
+export async function addRequestCharge(
+  requestId: string,
+  productId: string,
+  price: number,
+  qty: number,
+  rate?: number | null,
+) {
   if (!requestId) return "Open an order first.";
   if (!productId) return "Pick a charge.";
   const { supabase, error: closed } = await openRequest(requestId);
@@ -97,17 +103,27 @@ export async function addRequestCharge(requestId: string, productId: string, pri
   if (!product || product.is_active === false || (product.type !== 2 && product.type !== 3)) {
     return "Pick an active surcharge or freight.";
   }
-  if (!Number.isFinite(price) || price < 0) return "Enter a price.";
+  const percent = rate != null;
+  if (percent && (product.type !== 2 || !Number.isFinite(rate) || rate < 0 || rate > 1)) {
+    return "Enter a percent from 0 to 100.";
+  }
+  if (!percent && (!Number.isFinite(price) || price < 0)) return "Enter a price.";
   const freight = product.type === 3;
-  const nextQty = freight ? 1 : Math.trunc(Number(qty));
-  if (!freight && (!Number.isFinite(nextQty) || nextQty < 0)) return "Enter a quantity.";
+  const nextQty = percent || freight ? 1 : Math.trunc(Number(qty));
+  if (!percent && !freight && (!Number.isFinite(nextQty) || nextQty < 0)) return "Enter a quantity.";
   const { error } = await supabase.from("customer_order_request_products").insert({
     request_id: requestId,
     product_id: productId,
-    price,
+    price: percent ? 0 : price,
     qty: nextQty,
+    charge_rate: percent ? rate : null,
   });
-  if (error) return error.code === "23505" ? "That product is already on the order." : error.message;
+  if (error) {
+    if (error.message.includes("charge_rate")) {
+      return "Run the percent surcharge SQL (0082) in the editor, then try again.";
+    }
+    return error.code === "23505" ? "That product is already on the order." : error.message;
+  }
   revalidate();
   return null;
 }
@@ -118,18 +134,22 @@ export async function saveRequestCharge(
   _status: string,
   price: number,
   qty: number,
+  rate?: number | null,
 ) {
   const { supabase, error: closed } = await openRequest(requestId);
   if (closed) return closed;
-  if (!Number.isFinite(price) || price < 0) return "Enter a price.";
+  const percent = rate != null;
+  if (percent && (!Number.isFinite(rate) || rate < 0 || rate > 1)) return "Enter a percent from 0 to 100.";
+  if (!percent && (!Number.isFinite(price) || price < 0)) return "Enter a price.";
   const { data: product } = await supabase.from("products").select("type").eq("id", productId).maybeSingle();
   if (!product || (product.type !== 2 && product.type !== 3)) return "That line is not a charge.";
+  if (percent && product.type !== 2) return "Only a surcharge can be a percent.";
   const freight = product.type === 3;
-  const nextQty = freight ? 1 : Math.trunc(Number(qty));
-  if (!freight && (!Number.isFinite(nextQty) || nextQty < 0)) return "Enter a quantity.";
+  const nextQty = percent || freight ? 1 : Math.trunc(Number(qty));
+  if (!percent && !freight && (!Number.isFinite(nextQty) || nextQty < 0)) return "Enter a quantity.";
   const { error } = await supabase
     .from("customer_order_request_products")
-    .update({ price, qty: nextQty })
+    .update(percent ? { price: 0, qty: 1, charge_rate: rate } : { price, qty: nextQty })
     .eq("request_id", requestId)
     .eq("product_id", productId);
   if (error) return error.message;

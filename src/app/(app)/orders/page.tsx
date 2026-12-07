@@ -60,7 +60,7 @@ export default async function OrdersPage() {
     ? await supabase
         .from("customer_order_products")
         .select(
-          "customer_order_id, product_id, price, qty, status, products ( name, type, size_chart_id, models ( name, item_id, items ( name ) ) )",
+          "customer_order_id, product_id, price, qty, charge_rate, status, products ( name, type, size_chart_id, models ( name, item_id, items ( name ) ) )",
         )
         .in("customer_order_id", ids)
     : { data: [] };
@@ -186,6 +186,7 @@ export default async function OrdersPage() {
       type,
       qty: line.qty == null ? null : Number(line.qty),
       price: Number(line.price ?? 0),
+      charge_rate: line.charge_rate == null ? null : Number(line.charge_rate),
       label: product?.name?.trim() || (type === 1 ? model?.name?.trim() || "Product" : "Charge"),
       item_id: model?.item_id ?? null,
       item_name: item?.name?.trim() || "Item",

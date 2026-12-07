@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Btn } from "@/components/ui";
+import { NumericInput } from "@/components/NumericInput";
 import { PriceInput } from "@/components/PriceInput";
 import { createProduct } from "./actions";
 import { PRICE_STAGE, PRODUCT_TYPE } from "@/lib/product-type";
@@ -81,6 +82,9 @@ export function NewProductForm({
   const [matrixKey, setMatrixKey] = useState(0);
   const [price, setPrice] = useState(0);
   const [priceKey, setPriceKey] = useState(0);
+  const [basis, setBasis] = useState<"amount" | "percent">("amount");
+  const [percentText, setPercentText] = useState("");
+  const percentCharge = type === PRODUCT_TYPE.surcharge && basis === "percent";
   const chartId = models.find((m) => m.id === modelId)?.size_chart_id ?? "";
   const chartSizes = sizes
     .filter((s) => s.chart_id === chartId)
@@ -153,14 +157,50 @@ export function NewProductForm({
             className={field}
           />
         </Field>
-        <Field label="Cost">
-          <PriceInput key={priceKey} name="standard_price" defaultValue={price} className={field} />
-        </Field>
+        {type === PRODUCT_TYPE.surcharge ? (
+          <Field label="Charge as">
+            <select
+              name="charge_basis"
+              className={field}
+              value={basis}
+              onChange={(e) => setBasis(e.target.value === "percent" ? "percent" : "amount")}
+            >
+              <option value="amount">Quantity and price</option>
+              <option value="percent">Percent of merchandise</option>
+            </select>
+          </Field>
+        ) : null}
+        {percentCharge ? (
+          <Field label="Percent">
+            <NumericInput
+              name="charge_percent"
+              decimal
+              required
+              value={percentText}
+              onChange={(e) => setPercentText(e.target.value)}
+              className={field}
+            />
+          </Field>
+        ) : (
+          <Field label={type === PRODUCT_TYPE.freight ? "Cost" : "Price"}>
+            <PriceInput
+              key={priceKey}
+              name="standard_price"
+              defaultValue={price}
+              className={field}
+            />
+          </Field>
+        )}
         <input type="hidden" name="price_stage" value={PRICE_STAGE.line} />
         {type === PRODUCT_TYPE.freight ? (
           <p className="text-stone-500">
             There is only one freight product. Quantity on a shipment is always 1 (total shipping
             cost).
+          </p>
+        ) : percentCharge ? (
+          <p className="text-stone-500">
+            The amount is this percent of the open merchandise on each order or shipment (for
+            example 3 for 3%).
           </p>
         ) : (
           <p className="text-stone-500">

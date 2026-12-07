@@ -9,6 +9,7 @@ import {
   type PackingLine,
   type PackingOrder,
 } from "@/lib/customer-shipment-packing";
+import { formatPercent } from "@/lib/order-summary";
 import { PRODUCT_TYPE, productTypeLabel } from "@/lib/product-type";
 import { isNoDropAxis } from "@/lib/size-code";
 import { PrintActions } from "@/components/print/PrintActions";
@@ -323,10 +324,14 @@ export default async function ShipmentPackingPrintPage({
                             <td className="py-0.5">{productTypeLabel(charge.type)}</td>
                             <td className="py-0.5">{orderLabel(charge.order_no)}</td>
                             <td className="py-0.5 text-right tabular-nums">
-                              {charge.type === PRODUCT_TYPE.freight ? "" : charge.ordered}
+                              {charge.type === PRODUCT_TYPE.freight || charge.charge_rate != null
+                                ? ""
+                                : charge.ordered}
                             </td>
                             <td className="py-0.5 text-right tabular-nums">
-                              {usd.format(charge.price ?? 0)}
+                              {charge.charge_rate != null
+                                ? formatPercent(charge.charge_rate)
+                                : usd.format(charge.price ?? 0)}
                             </td>
                             <td className="py-0.5 text-right font-semibold tabular-nums">
                               {usd.format(charge.extended)}

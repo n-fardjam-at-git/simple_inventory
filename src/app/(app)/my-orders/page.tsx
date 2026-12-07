@@ -78,7 +78,7 @@ export default async function MyOrdersPage({
   const { data: lines } = ids.length
     ? await supabase
         .from("customer_order_request_products")
-        .select("request_id, product_id, price, qty, products ( name, type, models ( items ( name ) ) )")
+        .select("request_id, product_id, price, qty, charge_rate, products ( name, type, models ( items ( name ) ) )")
         .in("request_id", ids)
     : { data: [] };
   const productIds = [...new Set((lines ?? []).map((line) => line.product_id))];
@@ -157,6 +157,7 @@ export default async function MyOrdersPage({
       item: item?.name?.trim() || null,
       price: Number(line.price ?? 0),
       qty: line.qty == null ? null : Number(line.qty),
+      charge_rate: line.charge_rate == null ? null : Number(line.charge_rate),
       type: product?.type ?? 1,
       sizes: sizesByProduct.get(line.product_id) ?? [],
       drops: dropsByProduct.get(line.product_id) ?? [],

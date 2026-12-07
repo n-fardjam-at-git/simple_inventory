@@ -76,7 +76,9 @@ export function PriorityColumns({
                       >
                         <span className="tabular-nums">{row.shipmentNo}</span>
                         <span className="min-w-0 truncate">{row.customer}</span>
-                        <span className="truncate">{row.status}</span>
+                        <span className={`truncate ${row.statusKey === "pending" ? "text-red-700" : ""}`}>
+                          {row.status}
+                        </span>
                         <span className="min-w-0 truncate">{row.picker}</span>
                       </BoardLine>
                     ))}

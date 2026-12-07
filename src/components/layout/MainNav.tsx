@@ -25,7 +25,7 @@ function isCurrent(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function CountBadge({ count }: { count?: number }) {
+export function NavCount({ count }: { count?: number }) {
   if (!count || count <= 0) return null;
   return (
     <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-stone-900 px-1.5 text-xs font-medium text-white tabular-nums">
@@ -34,10 +34,10 @@ function CountBadge({ count }: { count?: number }) {
   );
 }
 
-function ItemMarks({ item, userId }: { item: NavLinkItem; userId: string }) {
+export function NavMarks({ item, userId }: { item: NavLinkItem; userId: string }) {
   return (
     <>
-      <CountBadge count={item.badge} />
+      <NavCount count={item.badge} />
       {item.pickList ? <PickListCount userId={userId} /> : null}
     </>
   );
@@ -62,7 +62,7 @@ function openNamedTab(href: string) {
   }
 }
 
-function onNamedTabClick(event: ReactMouseEvent<HTMLAnchorElement>, href: string) {
+export function onNamedTabClick(event: ReactMouseEvent<HTMLAnchorElement>, href: string) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
   event.preventDefault();
   openNamedTab(href);
@@ -107,7 +107,7 @@ export function MainNav({ entries, userId }: { entries: NavEntry[]; userId: stri
               aria-current={current ? "page" : undefined}
             >
               {entry.item.label}
-              <ItemMarks item={entry.item} userId={userId} />
+              <NavMarks item={entry.item} userId={userId} />
             </Link>
           );
         }
@@ -126,14 +126,14 @@ export function MainNav({ entries, userId }: { entries: NavEntry[]; userId: stri
               onClick={() => setOpen(shown ? null : entry.label)}
             >
               {entry.label}
-              <CountBadge count={badge} />
+              <NavCount count={badge} />
               {pickList ? <PickListCount userId={userId} /> : null}
               <span aria-hidden className="ml-1 text-[10px] text-stone-400">
                 {shown ? "▴" : "▾"}
               </span>
             </button>
             {shown ? (
-              <div className="absolute left-0 top-full z-40 mt-1 min-w-44 rounded-md border border-stone-200 bg-white py-1 shadow-sm">
+              <div className="absolute left-0 top-full z-40 mt-1 w-max min-w-44 rounded-md border border-stone-200 bg-white py-1 shadow-sm">
                 {entry.items.map((item) => {
                   const here = isCurrent(pathname, item.href);
                   return (
@@ -142,7 +142,7 @@ export function MainNav({ entries, userId }: { entries: NavEntry[]; userId: stri
                       href={item.href}
                       target={item.newTab ? "_blank" : undefined}
                       rel={item.newTab ? "noreferrer" : undefined}
-                      className={`flex items-center px-3 py-1.5 text-sm hover:bg-stone-100 ${
+                      className={`flex items-center whitespace-nowrap px-3 py-1.5 text-sm hover:bg-stone-100 ${
                         here ? "bg-stone-100 font-medium text-stone-900" : "text-stone-700"
                       }`}
                       aria-current={here ? "page" : undefined}
@@ -153,7 +153,7 @@ export function MainNav({ entries, userId }: { entries: NavEntry[]; userId: stri
                       }}
                     >
                       {item.label}
-                      <ItemMarks item={item} userId={userId} />
+                      <NavMarks item={item} userId={userId} />
                     </Link>
                   );
                 })}

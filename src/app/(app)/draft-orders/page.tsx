@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { dutyAllows, enforceDuty, requireRoles } from "@/lib/auth";
 import type { Cell, MatrixDrop, MatrixSize } from "@/components/matrix/QtyMatrix";
+import { formatPercent } from "@/lib/order-summary";
 import { PRODUCT_TYPE } from "@/lib/product-type";
 import { DraftOrdersWorkspace } from "./DraftOrdersWorkspace";
 import { ONLINE_BY_SALES_REP, shipmentMethodLabel } from "@/lib/customer-order";
@@ -45,7 +46,7 @@ export default async function DraftOrdersPage() {
     ? await supabase
         .from("customer_order_request_products")
         .select(
-          "request_id, product_id, price, qty, products ( name, type, size_chart_id, models ( item_id, items ( name ) ) )",
+          "request_id, product_id, price, qty, charge_rate, products ( name, type, size_chart_id, models ( item_id, items ( name ) ) )",
         )
         .in("request_id", ids)
     : { data: [] };
@@ -209,6 +210,7 @@ export default async function DraftOrdersPage() {
       name: product?.name?.trim() || "Product",
       price,
       qty: line.qty == null ? null : Number(line.qty),
+      charge_rate: line.charge_rate == null ? null : Number(line.charge_rate),
       type,
       item: item?.name?.trim() || null,
       item_id: model?.item_id ?? null,
@@ -232,7 +234,7 @@ export default async function DraftOrdersPage() {
       .order("name"),
     supabase
       .from("products")
-      .select("id, type, name, standard_price")
+      .select("id, type, name, standard_price, charge_rate")
       .in("type", [2, 3])
       .eq("is_active", true)
       .order("type")
@@ -297,6 +299,7 @@ export default async function DraftOrdersPage() {
         id: product.id,
         type: product.type,
         price: Number(product.standard_price ?? 0),
+        charge_rate: product.charge_rate == null ? null : Number(product.charge_rate),
         label: product.name?.trim() || "Charge",
       }))}
       terms={terms}

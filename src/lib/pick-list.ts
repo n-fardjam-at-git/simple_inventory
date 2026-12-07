@@ -75,11 +75,27 @@ export function hasPick(list: PickList, orderId: string, productId: string) {
   );
 }
 
-export function countPicks(list: PickList) {
-  return list.reduce(
-    (sum, customer) => sum + customer.orders.reduce((n, order) => n + order.products.length, 0),
-    0,
-  );
+/**
+ * How many pick lists are in the browser: one per customer and ship-to, the
+ * parent rows on the Pick list page. A product that is no longer on its order
+ * does not keep a list.
+ */
+export function countPickBranches(
+  list: PickList,
+  rows: { id: string; customer_id: string; ship_key: string; product_ids: string[] }[],
+) {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const keys = new Set<string>();
+  for (const customer of list) {
+    for (const order of customer.orders) {
+      const row = byId.get(order.order_id);
+      if (!row) continue;
+      const products = new Set(row.product_ids);
+      if (!order.products.some((id) => products.has(id))) continue;
+      keys.add(`${row.customer_id}|${row.ship_key}`);
+    }
+  }
+  return keys.size;
 }
 
 export function pickedOrderIds(list: PickList) {

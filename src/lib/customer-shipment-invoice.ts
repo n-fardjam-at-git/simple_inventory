@@ -27,6 +27,8 @@ export type InvoiceSource = {
   price: number;
   /** Size extra, when the shipment price is still the order line price plus that extra. */
   extra: number;
+  /** Set on a percent surcharge until the dollar price is filled in. */
+  rate?: number | null;
 };
 
 export type InvoiceRow = {

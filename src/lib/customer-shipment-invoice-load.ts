@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getCompanyName } from "@/lib/company";
 import { PRODUCT_TYPE } from "@/lib/product-type";
-import { summarizeOrder } from "@/lib/order-summary";
+import { formatPercent, percentOf, summarizeOrder } from "@/lib/order-summary";
 import {
   buildInvoiceRows,
   type InvoiceSource,
@@ -46,7 +46,7 @@ export async function loadShipmentInvoice(
   const { data: lineRows } = await supabase
     .from("customer_shipment_products")
     .select(
-      "id, customer_order_id, product_id, qty, price, products ( name, type, lots ( brands ( name ) ), models ( name, items ( name ) ) ), customer_orders ( order_no, po_no ), customer_shipment_cells ( size_id, drop_id, qty, price )",
+      "id, customer_order_id, product_id, qty, price, charge_rate, products ( name, type, lots ( brands ( name ) ), models ( name, items ( name ) ) ), customer_orders ( order_no, po_no ), customer_shipment_cells ( size_id, drop_id, qty, price )",
     )
     .eq("customer_shipment_id", shipmentId);
 
@@ -139,21 +139,31 @@ export async function loadShipmentInvoice(
         });
       }
     } else {
+      const rate = line.charge_rate == null ? null : Number(line.charge_rate);
       const qty = type === PRODUCT_TYPE.freight ? 1 : Math.max(0, Number(line.qty ?? 0));
-      if (!(qty > 0)) continue;
+      if (rate == null && !(qty > 0)) continue;
       sources.push({
         product_id: line.product_id,
         type,
-        name,
+        name: rate == null ? name : `${name} (${formatPercent(rate)})`,
         brand: null,
         item: null,
-        qty,
-        price: Number(line.price ?? 0),
+        qty: rate == null ? qty : 1,
+        price: rate == null ? Number(line.price ?? 0) : 0,
         extra: 0,
+        rate,
       });
     }
   }
 
+  const merchandise = sources
+    .filter((source) => source.type === PRODUCT_TYPE.merchandise)
+    .reduce((sum, source) => sum + source.qty * source.price, 0);
+  for (const source of sources) {
+    if (source.rate == null) continue;
+    source.qty = 1;
+    source.price = percentOf(source.rate, merchandise) ?? 0;
+  }
   const rows = buildInvoiceRows(sources);
   const orders = new Map<number, string | null>();
   for (const line of lineRows ?? []) {

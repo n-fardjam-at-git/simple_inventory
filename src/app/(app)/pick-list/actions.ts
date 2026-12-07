@@ -58,6 +58,44 @@ function addressLines(order: Record<string, unknown>, prefix: "ship" | "bill") {
   return [text("address_line1"), text("address_line2"), cityLine, text("country")].filter(Boolean);
 }
 
+export type PickBranchRow = {
+  id: string;
+  customer_id: string;
+  ship_key: string;
+  product_ids: string[];
+};
+
+/** Enough of each picked order to count the parent lists. An order that was deleted is left out. */
+export async function loadPickBranches(orderIds: string[]): Promise<PickBranchRow[] | { error: string }> {
+  enforceDuty(await requireRoles(["admin", "warehouse"]), "shipping");
+  const ids = [...new Set(orderIds.filter((id) => UUID.test(id)))];
+  if (!ids.length) return [];
+  const supabase = await createClient();
+  const [orderResult, lineResult] = await Promise.all([
+    supabase
+      .from("customer_orders")
+      .select(
+        "id, customer_id, terms, shipment_method_id, shipping_method, sales_rep_id, ship_address_line1, ship_address_line2, ship_city, ship_region, ship_postal_code, ship_country, bill_address_line1, bill_address_line2, bill_city, bill_region, bill_postal_code, bill_country",
+      )
+      .in("id", ids),
+    supabase.from("customer_order_products").select("customer_order_id, product_id").in("customer_order_id", ids),
+  ]);
+  const failed = orderResult.error ?? lineResult.error;
+  if (failed) return { error: failed.message };
+  const products = new Map<string, string[]>();
+  for (const line of lineResult.data ?? []) {
+    const list = products.get(line.customer_order_id) ?? [];
+    list.push(line.product_id);
+    products.set(line.customer_order_id, list);
+  }
+  return (orderResult.data ?? []).map((order) => ({
+    id: order.id,
+    customer_id: order.customer_id,
+    ship_key: orderShipKey(order),
+    product_ids: products.get(order.id) ?? [],
+  }));
+}
+
 /** The picked orders and their products as they are now. An order that was deleted is left out. */
 export async function loadPickOrders(orderIds: string[]): Promise<PickData | { error: string }> {
   enforceDuty(await requireRoles(["admin", "warehouse"]), "shipping");

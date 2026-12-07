@@ -57,6 +57,8 @@ export type DraftOrderLine = {
   name: string;
   price: number;
   qty: number | null;
+  /** Surcharge rate as a fraction. Null is a quantity × price charge. */
+  charge_rate?: number | null;
   type: number;
   item: string | null;
   item_id: string | null;

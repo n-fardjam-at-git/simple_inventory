@@ -7,6 +7,7 @@ import { Card } from "@/components/ui";
 import { ComboBox } from "@/components/ComboBox";
 import { DismissNote } from "@/components/DismissNote";
 import { WorkingBeside } from "@/components/WorkingBeside";
+import { EmptyDetails } from "@/components/list/EmptyDetails";
 import { FitList } from "@/components/list/FitList";
 import { RowButtons, SelectableRow, useList } from "@/components/list/ListTable";
 import { SysFolder, SysFolderOpen } from "@/components/icons/SysImages";
@@ -339,7 +340,7 @@ function DraftDetails({
           <Summary lines={lines} onOpen={onOpen} />
         </>
       ) : (
-        <p className="m-auto text-sm text-stone-500">Select an order.</p>
+        <EmptyDetails src="/landing/orders.png" label="Select an order." />
       )}
       {ask && order && typeof document !== "undefined"
         ? createPortal(
@@ -731,6 +732,7 @@ function Summary({ lines, onOpen }: { lines: DraftOrderLine[]; onOpen: () => voi
       extended: line.extended,
       shipped: 0,
       shipped_value: 0,
+      charge_rate: line.charge_rate ?? null,
     })),
   );
   const rule = "border-b border-stone-200";

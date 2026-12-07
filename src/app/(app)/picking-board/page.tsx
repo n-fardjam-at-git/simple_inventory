@@ -9,6 +9,11 @@ import { PickingBoard } from "./PickingBoard";
 export const metadata: Metadata = { title: { absolute: "Picking & shipment Board" } };
 
 const IN_PRIORITY = new Set(["pending", "picking", "picked"]);
+const STATUS_ORDER = new Map([
+  ["pending", 0],
+  ["picking", 1],
+  ["picked", 2],
+]);
 
 type BoardRow = {
   id: string;

@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DismissNote } from "@/components/DismissNote";
+import { EmptyDetails } from "@/components/list/EmptyDetails";
 import { FitList } from "@/components/list/FitList";
 import { RowButtons, SelectableRow, useList } from "@/components/list/ListTable";
 import { WorkingBeside } from "@/components/WorkingBeside";
@@ -480,7 +481,7 @@ function OrderDetailsPanel({
           <OrderSummaryGroup lines={lines} onOpen={onOpen} />
         </>
       ) : (
-        <p className="m-auto text-sm text-stone-500">Select an order.</p>
+        <EmptyDetails src="/landing/orders.png" label="Select an order." />
       )}
       {confirming && order && typeof document !== "undefined"
         ? createPortal(

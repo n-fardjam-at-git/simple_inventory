@@ -173,6 +173,7 @@ function linesFromCart(raw: string | null, products: PreviewProduct[]): OrderRep
       shipped: 0,
       extended,
       shipped_value: 0,
+      charge_rate: null,
     });
   }
   return lines.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));

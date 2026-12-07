@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition, type ReactNode } from "rea
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { FitPage } from "@/components/list/FitList";
+import { EmptyDetails } from "@/components/list/EmptyDetails";
 import { FitList } from "@/components/list/FitList";
 import { SelectableRow, RowButtons, useList } from "@/components/list/ListTable";
 import { PageTitle, Btn } from "@/components/ui";
@@ -398,7 +399,11 @@ function OrderDetails({
           ) : null}
         </>
       ) : (
-        <p className="m-auto text-sm text-stone-500">Select an order.</p>
+        <EmptyDetails
+          src="/landing/orders.png"
+          label="Select an order."
+          bleed="-m-3 rounded-[7px]"
+        />
       )}
     </div>
   );
@@ -690,6 +695,7 @@ function OrderSummary({ lines, onOpen }: { lines: RequestLine[]; onOpen: () => v
         extended,
         shipped: 0,
         shipped_value: 0,
+        charge_rate: line.charge_rate ?? null,
       };
     }),
   );

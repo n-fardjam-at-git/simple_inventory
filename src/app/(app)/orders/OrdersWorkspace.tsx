@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { EmptyDetails } from "@/components/list/EmptyDetails";
 import { FitList, FitPage } from "@/components/list/FitList";
 import { SelectableRow, useList } from "@/components/list/ListTable";
 import { ComboBox } from "@/components/ComboBox";
@@ -450,7 +451,7 @@ function OrderDetails({
           <OrderSummary lines={lines} onOpen={onOpen} />
         </>
       ) : (
-        <p className="m-auto text-sm text-stone-500">Select an order.</p>
+        <EmptyDetails src="/landing/orders.png" label="Select an order." />
       )}
     </div>
   );

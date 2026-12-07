@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { ComboBox } from "@/components/ComboBox";
 import { DismissNote } from "@/components/DismissNote";
+import { EmptyDetails } from "@/components/list/EmptyDetails";
 import { FitList, FitPage } from "@/components/list/FitList";
 import { SelectableRow, useList } from "@/components/list/ListTable";
 import { readPickBack, usePickList } from "@/components/pick/usePickList";
@@ -465,10 +466,10 @@ export function PickListWorkspace({ userId }: { userId: string }) {
                 />
               </div>
             </>
+          ) : loading || list.length === 0 ? (
+            <p className="m-auto text-sm text-stone-500">{loading ? "Loading…" : "The pick list is empty."}</p>
           ) : (
-            <p className="m-auto text-sm text-stone-500">
-              {loading ? "Loading…" : list.length ? "Select a customer." : "The pick list is empty."}
-            </p>
+            <EmptyDetails src="/landing/shipping.jpg" label="Select a customer." />
           )}
         </div>
       </div>

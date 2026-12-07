@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { isNoDropAxis, visibleDrops } from "@/lib/size-code";
 import { PRODUCT_TYPE } from "@/lib/product-type";
-import { summarizeOrder, type ItemTotal, type OrderTotals } from "@/lib/order-summary";
+import { applyPercentCharges, summarizeOrder, type ItemTotal, type OrderTotals } from "@/lib/order-summary";
 
 function rel<T>(raw: unknown): T | null {
   return (Array.isArray(raw) ? raw[0] : raw) as T | null;
@@ -38,6 +38,8 @@ export type OrderReportLine = {
   shipped: number;
   extended: number;
   shipped_value: number;
+  /** Surcharge rate as a fraction. Null is a quantity × price charge. */
+  charge_rate: number | null;
 };
 
 export type OrderReportItemTotal = ItemTotal;
@@ -118,7 +120,7 @@ export async function loadCustomerOrderReport(
   const { data: lineRows } = await supabase
     .from("customer_order_products")
     .select(
-      "product_id, price, qty, status, products ( name, type, lots ( lot_no, article, color_num, colors ( name ), patterns ( name ), contents ( name ) ), models ( name, items ( name ) ) )",
+      "product_id, price, qty, charge_rate, status, products ( name, type, lots ( lot_no, article, color_num, colors ( name ), patterns ( name ), contents ( name ) ), models ( name, items ( name ) ) )",
     )
     .eq("customer_order_id", orderId);
   const { data: cellRows } = await supabase
@@ -141,7 +143,7 @@ export async function loadCustomerOrderReport(
     : { data: [] as { product_id: string; size_chart_drops: unknown }[] };
 
   type Named = { name: string | null } | { name: string | null }[] | null;
-  const lines: OrderReportLine[] = (lineRows ?? []).map((line) => {
+  const lines: OrderReportLine[] = applyPercentCharges((lineRows ?? []).map((line) => {
     const product = rel<{
       name: string | null;
       type: number | null;
@@ -237,8 +239,9 @@ export async function loadCustomerOrderReport(
       shipped,
       extended,
       shipped_value,
+      charge_rate: line.charge_rate == null ? null : Number(line.charge_rate),
     };
-  });
+  }));
 
   const byName = (a: OrderReportLine, b: OrderReportLine) =>
     a.name.localeCompare(b.name, "en", { sensitivity: "base" });

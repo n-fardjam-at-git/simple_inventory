@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect } from "react";
-import { Card } from "@/components/ui";
+import { useEffect, type ReactNode } from "react";
 import { DismissNote } from "@/components/DismissNote";
-import { WorkingBeside } from "@/components/WorkingBeside";
 import { SysFolder, SysFolderOpen, SysStop } from "@/components/icons/SysImages";
+import { EmptyDetails } from "@/components/list/EmptyDetails";
 import { FitList } from "@/components/list/FitList";
-import { SelectableRow, useList } from "@/components/list/ListTable";
+import { RowButtons, SelectableRow, useList } from "@/components/list/ListTable";
 import type { CustomerRow } from "./CustomersTable";
 
 export type CustomerAddress = {
@@ -73,33 +72,25 @@ export function CustomerDetailsPanel({
   onAddressSelect: (id: string | null) => void;
 }) {
   return (
-    <Card className="flex min-h-0 w-[40rem] shrink-0 flex-col overflow-hidden">
+    <div className="flex min-h-0 w-1/2 min-w-0 flex-col overflow-hidden rounded-lg border border-stone-300 bg-white p-3">
       {customer ? (
         <>
-          <div className="-mx-4 -mt-4 flex shrink-0 items-center justify-between gap-3 border-b border-stone-300 px-4">
-            <div className="min-w-0 py-2">
-              <h2 className="truncate text-sm font-bold text-stone-500">{customer.company_name}</h2>
-              {customer.do_not_ship ? (
-                <p className="text-xs text-red-700">Do not ship</p>
-              ) : null}
-            </div>
+          <div className="shrink-0 border-b border-stone-300 pb-1">
+            <h2 className="flex h-[34px] min-w-0 items-center text-sm leading-5">
+              <span className="min-w-0 truncate font-medium text-stone-900">{customer.company_name}</span>
+              <span className="shrink-0 font-normal text-stone-500"> · Account {customer.account_no}</span>
+            </h2>
             {canEdit ? (
-              <div className="inline-flex shrink-0 items-center gap-2 rounded-md border border-stone-300 bg-stone-50 px-2 py-1">
-                <button type="button" className="text-xs text-stone-700 underline" onClick={onEdit}>
-                  Edit
-                </button>
-                <span className="relative">
-                  <button
-                    type="button"
-                    className="text-xs text-red-700 underline"
-                    onClick={() => {
-                      if (!deleting) onDelete();
-                    }}
-                  >
-                    Delete
-                  </button>
-                  {deleting ? <WorkingBeside /> : null}
-                </span>
+              <div className="mt-1 flex h-[34px] items-center justify-end">
+                <RowButtons
+                  editing={false}
+                  dirty={false}
+                  deleting={deleting}
+                  onEdit={onEdit}
+                  onSave={() => {}}
+                  onCancel={() => {}}
+                  onDelete={onDelete}
+                />
               </div>
             ) : null}
           </div>
@@ -108,61 +99,79 @@ export function CustomerDetailsPanel({
               {deleteError}
             </DismissNote>
           ) : null}
-          <dl className="mt-4 grid shrink-0 grid-cols-2 gap-x-6 gap-y-3 text-sm">
-            <Detail label="Account" value={String(customer.account_no)} />
-            <Detail label="Sage account" value={customer.account_number || "—"} />
-            <Detail label="Business name" value={customer.business_name} />
-            <Detail label="Sales rep" value={customer.sales_rep_name || "—"} />
-            <Detail label="Contact" value={customer.contact || "—"} />
-            <Detail label="Email" value={customer.email || "—"} />
-            <Detail label="Phone" value={customer.phone || "—"} />
-            <Detail label="Cell phone" value={customer.cell_phone || "—"} />
-            <Detail label="Terms" value={termsText(customer)} />
-            <Detail
-              label="Status"
-              value={customer.is_active ? "Active" : "Inactive"}
-              mark={customer.do_not_ship ? <SysStop /> : null}
-            />
-            <Detail label="Notes" value={customer.notes || "—"} wide />
-          </dl>
-          <button
-            type="button"
-            className="group -mx-4 mt-5 flex shrink-0 cursor-pointer items-center gap-2 border-y border-stone-300 px-4 py-2 text-left text-sm font-bold text-stone-500 hover:bg-stone-50"
-            onClick={onOpenAddresses}
-          >
-            Addresses
-            <SysFolder className="block group-hover:hidden" />
-            <SysFolderOpen className="hidden group-hover:block" />
-          </button>
-          <div className="mt-3 flex min-h-0 flex-1 flex-col">
-            <FitList
-              items={addresses}
-              getKey={(address) => address.id}
-              stretch
-              thead={
-                <thead>
-                  <AddressSelectionBridge onSelect={onAddressSelect} />
-                  <tr className="text-stone-500">
-                    <th className="py-1">Location name</th>
-                    <th>Type</th>
-                    <th>Address</th>
-                  </tr>
-                </thead>
-              }
-              renderRow={(address) => (
-                <SelectableRow id={address.id}>
-                  <td className="py-1.5">{address.location_name || "—"}</td>
-                  <td>{address.address_type}</td>
-                  <td>{combinedAddress(address) || "—"}</td>
-                </SelectableRow>
-              )}
-            />
+          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto pt-3 [&>*]:shrink-0">
+            <Section cols={4}>
+              <Fact label="Account" value={String(customer.account_no)} />
+              <Fact label="Sage" value={customer.account_number || "—"} />
+              <Fact
+                label="Status"
+                value={customer.is_active ? "Active" : "Inactive"}
+                mark={
+                  customer.do_not_ship ? (
+                    <span className="inline-flex h-5 w-5 [&_svg]:h-5 [&_svg]:w-5">
+                      <SysStop />
+                    </span>
+                  ) : null
+                }
+              />
+              <Fact label="Terms" value={termsText(customer)} />
+            </Section>
+            <Section title="Contact" cols={3}>
+              <Fact label="Business name" value={customer.business_name} />
+              <Fact label="Sales rep" value={customer.sales_rep_name || "—"} />
+              <Fact label="Contact" value={customer.contact || "—"} />
+              <Fact label="Email" value={customer.email || "—"} />
+              <Fact label="Phone" value={customer.phone || "—"} />
+              <Fact label="Cell phone" value={customer.cell_phone || "—"} />
+            </Section>
+            <Section title="Notes" fill>
+              <p className="whitespace-pre-wrap text-[13px] text-stone-900">{customer.notes || "—"}</p>
+            </Section>
+            <section className="flex min-h-36 flex-[2] flex-col overflow-hidden rounded-md border border-stone-300 bg-stone-50 !shrink">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-stone-300 bg-stone-200 px-3 py-1">
+                <h3 className="text-xs font-semibold text-stone-800">Addresses</h3>
+                <button
+                  type="button"
+                  className="group inline-flex h-7 cursor-pointer items-center text-stone-600 hover:text-stone-900 [&_svg]:h-7 [&_svg]:w-7"
+                  aria-label="Open addresses"
+                  title="Open addresses"
+                  onClick={onOpenAddresses}
+                >
+                  <SysFolder className="block group-hover:hidden" />
+                  <SysFolderOpen className="hidden group-hover:block" />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 bg-white p-2">
+                <FitList
+                  items={addresses}
+                  getKey={(address) => address.id}
+                  stretch
+                  thead={
+                    <thead>
+                      <AddressSelectionBridge onSelect={onAddressSelect} />
+                      <tr className="text-stone-500">
+                        <th className="py-1">Location name</th>
+                        <th>Type</th>
+                        <th>Address</th>
+                      </tr>
+                    </thead>
+                  }
+                  renderRow={(address) => (
+                    <SelectableRow id={address.id}>
+                      <td className="py-1.5">{address.location_name || "—"}</td>
+                      <td>{address.address_type}</td>
+                      <td>{combinedAddress(address) || "—"}</td>
+                    </SelectableRow>
+                  )}
+                />
+              </div>
+            </section>
           </div>
         </>
       ) : (
-        <p className="m-auto text-sm text-stone-500">Select a customer.</p>
+        <EmptyDetails src="/landing/customers.jpg" label="Select a customer." />
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -174,22 +183,43 @@ function AddressSelectionBridge({ onSelect }: { onSelect: (id: string | null) =>
   return null;
 }
 
-function Detail({
-  label,
-  value,
-  wide,
-  mark,
+const GROUP = "overflow-hidden rounded-md border border-stone-300 bg-stone-50";
+
+function Section({
+  title,
+  cols,
+  fill = false,
+  children,
 }: {
-  label: string;
-  value: string;
-  wide?: boolean;
-  mark?: React.ReactNode;
+  title?: string;
+  cols?: 3 | 4;
+  fill?: boolean;
+  children: ReactNode;
 }) {
   return (
-    <div className={wide ? "col-span-2" : undefined}>
-      <dt className="text-xs text-stone-500">{label}</dt>
-      <dd className={mark ? "flex items-center gap-2" : "whitespace-pre-wrap"}>
-        {mark ? <span>{value}</span> : value}
+    <section className={fill ? `${GROUP} flex min-h-16 flex-1 flex-col !shrink` : GROUP}>
+      {title ? (
+        <h3 className="border-b border-stone-300 bg-stone-200 px-3 py-1 text-xs font-semibold text-stone-800">
+          {title}
+        </h3>
+      ) : null}
+      <div className={fill ? "min-h-0 flex-1 px-3 py-2" : "px-3 py-2"}>
+        {cols ? (
+          <dl className={`grid gap-x-3 gap-y-1.5 ${cols === 4 ? "grid-cols-4" : "grid-cols-3"}`}>{children}</dl>
+        ) : (
+          children
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Fact({ label, value, mark }: { label: string; value: string; mark?: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] text-stone-500">{label}</dt>
+      <dd className="flex items-center gap-1.5 text-[13px] break-words text-stone-900">
+        <span className="min-w-0">{value}</span>
         {mark}
       </dd>
     </div>

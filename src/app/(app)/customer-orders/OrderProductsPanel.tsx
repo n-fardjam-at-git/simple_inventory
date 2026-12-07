@@ -13,14 +13,21 @@ import { useRefreshRow } from "@/components/list/useRefreshRow";
 import { UpchargeMatrix, type Cell, type MatrixDrop, type MatrixSize } from "@/components/matrix/QtyMatrix";
 import { NumericInput } from "@/components/NumericInput";
 import { PriceInput } from "@/components/PriceInput";
-import { SysDollar, SysFreight, SysSurcharge } from "@/components/icons/SysImages";
+import { SysDollar, SysFreight, SysPercent, SysSurcharge } from "@/components/icons/SysImages";
 import { CuttingDropQtyGrid } from "../cutting-orders/CuttingDropQtyGrid";
 import { QtyCopyPopup, snapshotQtyCopy, type QtyCopy } from "../cutting-orders/QtyCopyPopup";
 import { ProductInventoryPopup } from "./ProductInventoryPopup";
 import { LINE_STATUS, orderStatusLabel } from "@/lib/customer-order";
 import { PRODUCT_TYPE } from "@/lib/product-type";
 import { isPickableLine } from "@/lib/pick-list";
-import { summarizeOrder, type SummaryLine } from "@/lib/order-summary";
+import {
+  formatPercent,
+  percentFromRate,
+  percentOf,
+  rateFromPercent,
+  summarizeOrder,
+  type SummaryLine,
+} from "@/lib/order-summary";
 import {
   addCustomerOrderCharge,
   addCustomerOrderProductId,
@@ -61,10 +68,18 @@ export type OrderProductLine = {
   sizes: MatrixSize[];
   drops: MatrixDrop[];
   cells: Cell[];
+  /** Fraction on a percent surcharge. 0.0300 is 3%. Null is a dollar charge. */
+  charge_rate?: number | null;
 };
 
 export type CatalogChoice = { id: string; label: string; item_id: string | null };
-export type ChargeChoice = { id: string; label: string; type: number; price: number };
+export type ChargeChoice = {
+  id: string;
+  label: string;
+  type: number;
+  price: number;
+  charge_rate?: number | null;
+};
 export type SetItem = { id: string; name: string };
 
 export type OrderProductWrites = {
@@ -73,7 +88,13 @@ export type OrderProductWrites = {
     productId: string,
     draft?: { price: number; upcharges: { size_id: string; drop_id: string; amount: number }[] },
   ) => Promise<string | null | undefined>;
-  addCharge: (orderId: string, productId: string, price: number, qty: number) => Promise<string | null | undefined>;
+  addCharge: (
+    orderId: string,
+    productId: string,
+    price: number,
+    qty: number,
+    rate?: number | null,
+  ) => Promise<string | null | undefined>;
   saveQty: (
     orderId: string,
     productId: string,
@@ -92,6 +113,7 @@ export type OrderProductWrites = {
     status: string,
     price: number,
     qty: number,
+    rate?: number | null,
   ) => Promise<string | null | undefined>;
   removeProduct: (orderId: string, productId: string) => Promise<string | null | undefined>;
   pasteCells: (
@@ -166,7 +188,10 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" 
 const MONEY =
   "inline-flex w-20 shrink-0 items-center justify-end overflow-hidden border border-stone-200 bg-stone-50 px-0.5 py-0 text-xs font-semibold tabular-nums";
 
-export function lineExtended(row: OrderProductLine) {
+export function lineExtended(row: OrderProductLine, merchandise = 0) {
+  if (row.type === PRODUCT_TYPE.surcharge && row.charge_rate != null) {
+    return percentOf(row.charge_rate, merchandise) ?? 0;
+  }
   if (row.type !== PRODUCT_TYPE.merchandise) {
     const qty = row.type === PRODUCT_TYPE.freight ? 1 : Number(row.qty) || 0;
     return qty * (Number(row.price) || 0);
@@ -190,7 +215,14 @@ export function summaryLine(row: OrderProductLine): SummaryLine {
     extended: lineExtended(row),
     shipped: merchandise ? row.shipped : 0,
     shipped_value: merchandise ? row.shipped_value : 0,
+    charge_rate: row.charge_rate ?? null,
   };
+}
+
+function openMerchandise(rows: OrderProductLine[]) {
+  return rows
+    .filter((row) => row.type === PRODUCT_TYPE.merchandise && row.status !== "canceled")
+    .reduce((sum, row) => sum + lineExtended(row), 0);
 }
 
 export function OrderProductsPanel({
@@ -418,6 +450,7 @@ function ChargePickButton({
   const writes = useWrites();
   const chosen = options.find((charge) => charge.id === productId) ?? null;
   const freight = chosen?.type === PRODUCT_TYPE.freight;
+  const percent = chosen != null && !freight && chosen.charge_rate != null;
 
   useEffect(() => {
     if (!open) {
@@ -460,10 +493,15 @@ function ChargePickButton({
       return;
     }
     const formData = new FormData(formRef.current ?? undefined);
-    const price = Number(formData.get("price"));
-    const qty = freight ? 1 : Number(formData.get("qty"));
+    const rate = percent ? rateFromPercent(Number(formData.get("percent"))) : null;
+    if (percent && rate == null) {
+      setErr("Enter a percent from 0 to 100.");
+      return;
+    }
+    const price = percent ? 0 : Number(formData.get("price"));
+    const qty = percent || freight ? 1 : Number(formData.get("qty"));
     start(async () => {
-      const message = await writes.addCharge(orderId, chosen.id, price, qty);
+      const message = await writes.addCharge(orderId, chosen.id, price, qty, rate);
       if (message) {
         setErr(message);
         return;
@@ -505,7 +543,18 @@ function ChargePickButton({
           </label>
           {chosen ? (
             <form key={chosen.id} ref={formRef} className="mb-3 space-y-3" onSubmit={(e) => e.preventDefault()}>
-              {freight ? (
+              {percent ? (
+                <label className="block text-sm">
+                  <span className="mb-1 block text-stone-500">Percent</span>
+                  <NumericInput
+                    name="percent"
+                    decimal
+                    defaultValue={percentFromRate(chosen.charge_rate ?? 0)}
+                    className="w-28 rounded border px-2 py-1"
+                    aria-label="Percent"
+                  />
+                </label>
+              ) : freight ? (
                 <label className="block text-sm">
                   <span className="mb-1 block text-stone-500">Cost</span>
                   <PriceInput
@@ -813,6 +862,7 @@ function OrderProductTable({
     if (a.type !== b.type) return a.type - b.type;
     return a.label.localeCompare(b.label, "en", { sensitivity: "base" });
   });
+  const merchandise = openMerchandise(rows);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <FitList
@@ -843,7 +893,7 @@ function OrderProductTable({
               onRowInventoryOpen={onPickedInvClose}
             />
           ) : (
-            <ChargeLineRow row={row} />
+            <ChargeLineRow row={row} merchandise={merchandise} />
           )
         }
       />
@@ -1175,11 +1225,14 @@ function ProductLineRow({
   );
 }
 
-function ChargeLineRow({ row }: { row: OrderProductLine }) {
+function ChargeLineRow({ row, merchandise }: { row: OrderProductLine; merchandise: number }) {
   const freight = row.type === PRODUCT_TYPE.freight;
+  const percent = !freight && row.charge_rate != null;
+  const savedPercent = percent ? String(percentFromRate(row.charge_rate ?? 0)) : "";
   const [status, setStatus] = useState(row.status);
   const [priceText, setPriceText] = useState(() => String(row.price));
   const [qtyText, setQtyText] = useState(() => String(row.qty ?? 1));
+  const [percentText, setPercentText] = useState(savedPercent);
   const [formKey, setFormKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [pending, start] = useTransition();
@@ -1198,13 +1251,16 @@ function ChargeLineRow({ row }: { row: OrderProductLine }) {
   const id = `${row.customer_order_id}:${row.product_id}`;
   const dirty =
     (showLifecycle && status !== row.status) ||
-    priceText !== String(row.price) ||
-    (!freight && qtyText !== String(row.qty ?? 1));
+    (percent
+      ? percentText !== savedPercent
+      : priceText !== String(row.price) || (!freight && qtyText !== String(row.qty ?? 1)));
   const priceNum = Number(priceText);
   const qtyNum = freight ? 1 : Math.trunc(Number(qtyText));
-  const extended =
-    (Number.isFinite(qtyNum) && qtyNum >= 0 ? qtyNum : 0) *
-    (Number.isFinite(priceNum) && priceNum >= 0 ? priceNum : 0);
+  const typedRate = percent ? rateFromPercent(Number(percentText)) : null;
+  const extended = percent
+    ? percentOf(typedRate, merchandise) ?? 0
+    : (Number.isFinite(qtyNum) && qtyNum >= 0 ? qtyNum : 0) *
+      (Number.isFinite(priceNum) && priceNum >= 0 ? priceNum : 0);
 
   function persist() {
     return new Promise<boolean>((resolve) => {
@@ -1212,12 +1268,17 @@ function ChargeLineRow({ row }: { row: OrderProductLine }) {
         resolve(false);
         return;
       }
-      if (!Number.isFinite(priceNum) || priceNum < 0) {
+      if (percent && typedRate == null) {
+        setErr("Enter a percent from 0 to 100.");
+        resolve(false);
+        return;
+      }
+      if (!percent && (!Number.isFinite(priceNum) || priceNum < 0)) {
         setErr(freight ? "Enter a cost." : "Enter a price.");
         resolve(false);
         return;
       }
-      if (!freight && (!Number.isFinite(qtyNum) || qtyNum < 0)) {
+      if (!percent && !freight && (!Number.isFinite(qtyNum) || qtyNum < 0)) {
         setErr("Enter a quantity.");
         resolve(false);
         return;
@@ -1230,8 +1291,9 @@ function ChargeLineRow({ row }: { row: OrderProductLine }) {
             row.customer_order_id,
             row.product_id,
             status,
-            priceNum,
-            qtyNum,
+            percent ? 0 : priceNum,
+            percent ? 1 : qtyNum,
+            typedRate,
           );
           if (message) {
             setErr(message);
@@ -1256,6 +1318,7 @@ function ChargeLineRow({ row }: { row: OrderProductLine }) {
       setStatus(row.status);
       setPriceText(String(row.price));
       setQtyText(String(row.qty ?? 1));
+      setPercentText(savedPercent);
       setFormKey((key) => key + 1);
       setErr(null);
     },
@@ -1267,8 +1330,9 @@ function ChargeLineRow({ row }: { row: OrderProductLine }) {
       setStatus(row.status);
       setPriceText(String(row.price));
       setQtyText(String(row.qty ?? 1));
+      setPercentText(savedPercent);
     }
-  }, [row.status, row.price, row.qty, editing]);
+  }, [row.status, row.price, row.qty, savedPercent, editing]);
 
   return (
     <SelectableRow id={id}>
@@ -1310,12 +1374,24 @@ function ChargeLineRow({ row }: { row: OrderProductLine }) {
                   }
             }
           >
-            {freight ? <SysFreight /> : <SysSurcharge />}
+            {freight ? <SysFreight /> : percent ? <SysPercent /> : <SysSurcharge />}
           </div>
           <div className="min-w-0">
         {editing ? (
           <form key={formKey} className="flex flex-wrap items-end gap-3" onSubmit={(e) => e.preventDefault()}>
-            {freight ? (
+            {percent ? (
+              <label className="block text-sm">
+                <span className="mb-1 block text-stone-500">Percent</span>
+                <NumericInput
+                  name="percent"
+                  decimal
+                  defaultValue={percentFromRate(row.charge_rate ?? 0)}
+                  className="w-28 rounded border px-2 py-1"
+                  aria-label="Percent"
+                  onChange={(e) => setPercentText(e.target.value)}
+                />
+              </label>
+            ) : freight ? (
               <label className="block text-sm">
                 <span className="mb-1 block text-stone-500">Cost</span>
                 <PriceInput
@@ -1351,6 +1427,8 @@ function ChargeLineRow({ row }: { row: OrderProductLine }) {
               </>
             )}
           </form>
+        ) : percent ? (
+          <span className="text-sm tabular-nums">{formatPercent(row.charge_rate ?? 0)}</span>
         ) : freight ? (
           <span className="text-sm tabular-nums">{usd.format(Number(row.price) || 0)}</span>
         ) : (
@@ -1393,7 +1471,7 @@ function ChargeLineRow({ row }: { row: OrderProductLine }) {
             )}
           </div>
           <div className="mt-1 flex justify-end">
-            <span className={MONEY}>{usd.format(editing ? extended : lineExtended(row))}</span>
+            <span className={MONEY}>{usd.format(editing ? extended : lineExtended(row, merchandise))}</span>
           </div>
         </div>
       </td>

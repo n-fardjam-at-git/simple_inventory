@@ -3,6 +3,7 @@ import { dutyAllows, enforceDuty, requireRoles } from "@/lib/auth";
 import { titleFrom, withTitle } from "@/lib/staff-name";
 import type { MatrixDrop, MatrixSize } from "@/components/matrix/QtyMatrix";
 import { SHIPPABLE_ORDER_STATUS } from "@/lib/customer-shipment";
+import { formatPercent } from "@/lib/order-summary";
 import { PRODUCT_TYPE, productTypeLabel } from "@/lib/product-type";
 import { CustomerShipmentsWorkspace } from "./CustomerShipmentsWorkspace";
 import type { CustomerShipmentRow } from "./CustomerShipmentsTable";
@@ -46,7 +47,7 @@ export default async function CustomerShipmentsPage({
     supabase
       .from("customer_shipment_products")
       .select(
-        "id, customer_shipment_id, product_id, qty, price, products ( type, name, models ( name, items ( name ) ) ), customer_orders ( order_no, cancel_date ), customer_shipment_cells ( size_id, drop_id, qty, price )",
+        "id, customer_shipment_id, product_id, qty, price, charge_rate, products ( type, name, models ( name, items ( name ) ) ), customer_orders ( order_no, cancel_date ), customer_shipment_cells ( size_id, drop_id, qty, price )",
       ),
   ]);
 
@@ -180,6 +181,7 @@ export default async function CustomerShipmentsPage({
       item_name: merchandise ? item?.name?.trim() || "Item" : null,
       qty: Number(line.qty ?? 0),
       price: Number(line.price ?? 0),
+      charge_rate: line.charge_rate == null ? null : Number(line.charge_rate),
       sizes: (sizesByProduct.get(line.product_id) ?? []).filter((size) => sizeIds.has(size.id)),
       drops: (dropsByProduct.get(line.product_id) ?? []).filter((drop) => dropIds.has(drop.id)),
       cells,

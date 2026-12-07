@@ -12,9 +12,16 @@ import { useRefreshRow } from "@/components/list/useRefreshRow";
 import type { MatrixDrop, MatrixSize } from "@/components/matrix/QtyMatrix";
 import { NumericInput } from "@/components/NumericInput";
 import { PriceInput } from "@/components/PriceInput";
-import { SysFreight, SysSurcharge } from "@/components/icons/SysImages";
+import { SysFreight, SysPercent, SysSurcharge } from "@/components/icons/SysImages";
 import { isOpenShipment } from "@/lib/customer-shipment";
-import { summarizeOrder, type SummaryLine } from "@/lib/order-summary";
+import {
+  formatPercent,
+  percentFromRate,
+  percentOf,
+  rateFromPercent,
+  summarizeOrder,
+  type SummaryLine,
+} from "@/lib/order-summary";
 import { PRODUCT_TYPE } from "@/lib/product-type";
 import { CuttingDropQtyGrid } from "../cutting-orders/CuttingDropQtyGrid";
 import {
@@ -43,6 +50,8 @@ export type ShipmentLine = {
   /** Charge lines only. */
   qty: number;
   price: number;
+  /** Surcharge rate as a fraction. Null is a quantity × price charge. */
+  charge_rate?: number | null;
   sizes: MatrixSize[];
   drops: MatrixDrop[];
   cells: ShipmentCell[];
@@ -55,11 +64,18 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" 
 const MONEY =
   "inline-flex w-20 shrink-0 items-center justify-end overflow-hidden border border-stone-200 bg-stone-50 px-0.5 py-0 text-xs font-semibold tabular-nums";
 
-export function lineAmount(line: ShipmentLine) {
+export function lineAmount(line: ShipmentLine, merchandise = 0) {
   if (line.type === PRODUCT_TYPE.merchandise) {
     return line.cells.reduce((sum, cell) => sum + cell.qty * cell.price, 0);
   }
+  if (line.charge_rate != null) return percentOf(line.charge_rate, merchandise) ?? 0;
   return (line.type === PRODUCT_TYPE.freight ? 1 : line.qty) * line.price;
+}
+
+function shipmentMerchandise(rows: ShipmentLine[]) {
+  return rows
+    .filter((line) => line.type === PRODUCT_TYPE.merchandise)
+    .reduce((sum, line) => sum + lineAmount(line), 0);
 }
 
 /** A shipment line in the shape `summarizeOrder` adds up. A shipment has no canceled lines. */
@@ -77,6 +93,7 @@ export function shipmentSummaryLine(line: ShipmentLine): SummaryLine {
     extended: lineAmount(line),
     shipped: 0,
     shipped_value: 0,
+    charge_rate: line.charge_rate ?? null,
   };
 }
 
@@ -540,6 +557,7 @@ function AddPick({
 }
 
 function ShipmentLineTable({ rows, editable }: { rows: ShipmentLine[]; editable: boolean }) {
+  const merchandise = shipmentMerchandise(rows);
   const items = [...rows].sort(
     (a, b) =>
       (a.order_no ?? Number.MAX_SAFE_INTEGER) - (b.order_no ?? Number.MAX_SAFE_INTEGER) ||
@@ -566,7 +584,7 @@ function ShipmentLineTable({ rows, editable }: { rows: ShipmentLine[]; editable:
           row.type === PRODUCT_TYPE.merchandise ? (
             <ProductLineRow row={row} editable={editable} />
           ) : (
-            <ChargeLineRow row={row} editable={editable} />
+            <ChargeLineRow row={row} editable={editable} merchandise={merchandise} />
           )
         }
       />
@@ -773,10 +791,21 @@ function ProductLineRow({ row, editable }: { row: ShipmentLine; editable: boolea
   );
 }
 
-function ChargeLineRow({ row, editable }: { row: ShipmentLine; editable: boolean }) {
+function ChargeLineRow({
+  row,
+  editable,
+  merchandise,
+}: {
+  row: ShipmentLine;
+  editable: boolean;
+  merchandise: number;
+}) {
   const freight = row.type === PRODUCT_TYPE.freight;
+  const percent = !freight && row.charge_rate != null;
+  const savedPercent = percent ? String(percentFromRate(row.charge_rate ?? 0)) : "";
   const [priceText, setPriceText] = useState(() => String(row.price));
   const [qtyText, setQtyText] = useState(() => String(row.qty));
+  const [percentText, setPercentText] = useState(savedPercent);
   const [formKey, setFormKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -785,12 +814,16 @@ function ChargeLineRow({ row, editable }: { row: ShipmentLine; editable: boolean
   const list = useList();
   const router = useRouter();
   const refreshRow = useRefreshRow(row);
-  const dirty = priceText !== String(row.price) || (!freight && qtyText !== String(row.qty));
+  const dirty = percent
+    ? percentText !== savedPercent
+    : priceText !== String(row.price) || (!freight && qtyText !== String(row.qty));
   const priceNum = Number(priceText);
   const qtyNum = freight ? 1 : Math.trunc(Number(qtyText));
-  const typed =
-    (Number.isFinite(qtyNum) && qtyNum >= 0 ? qtyNum : 0) *
-    (Number.isFinite(priceNum) && priceNum >= 0 ? priceNum : 0);
+  const typedRate = percent ? rateFromPercent(Number(percentText)) : null;
+  const typed = percent
+    ? (percentOf(typedRate, merchandise) ?? 0)
+    : (Number.isFinite(qtyNum) && qtyNum >= 0 ? qtyNum : 0) *
+      (Number.isFinite(priceNum) && priceNum >= 0 ? priceNum : 0);
 
   function persist() {
     return new Promise<boolean>((resolve) => {
@@ -798,12 +831,17 @@ function ChargeLineRow({ row, editable }: { row: ShipmentLine; editable: boolean
         resolve(false);
         return;
       }
-      if (priceText.trim() === "" || !Number.isFinite(priceNum) || priceNum < 0) {
+      if (percent && typedRate == null) {
+        setErr("Enter a percent from 0 to 100.");
+        resolve(false);
+        return;
+      }
+      if (!percent && (priceText.trim() === "" || !Number.isFinite(priceNum) || priceNum < 0)) {
         setErr(freight ? "Enter a cost." : "Enter a price.");
         resolve(false);
         return;
       }
-      if (!freight && (qtyText.trim() === "" || !Number.isFinite(qtyNum) || qtyNum < 0)) {
+      if (!percent && !freight && (qtyText.trim() === "" || !Number.isFinite(qtyNum) || qtyNum < 0)) {
         setErr("Enter a quantity.");
         resolve(false);
         return;
@@ -815,8 +853,9 @@ function ChargeLineRow({ row, editable }: { row: ShipmentLine; editable: boolean
           const message = await saveShipmentLineCharge(
             row.customer_shipment_id,
             row.id,
-            priceNum,
-            qtyNum,
+            percent ? 0 : priceNum,
+            percent ? 1 : qtyNum,
+            typedRate,
           );
           if (message) {
             setErr(message);
@@ -840,6 +879,7 @@ function ChargeLineRow({ row, editable }: { row: ShipmentLine; editable: boolean
     revert: () => {
       setPriceText(String(row.price));
       setQtyText(String(row.qty));
+      setPercentText(savedPercent);
       setFormKey((key) => key + 1);
       setErr(null);
     },
@@ -850,8 +890,9 @@ function ChargeLineRow({ row, editable }: { row: ShipmentLine; editable: boolean
     if (!editing) {
       setPriceText(String(row.price));
       setQtyText(String(row.qty));
+      setPercentText(savedPercent);
     }
-  }, [row.price, row.qty, editing]);
+  }, [row.price, row.qty, savedPercent, editing]);
 
   async function remove() {
     if (removing) return;
@@ -887,7 +928,7 @@ function ChargeLineRow({ row, editable }: { row: ShipmentLine; editable: boolean
                   }
             }
           >
-            {freight ? <SysFreight /> : <SysSurcharge />}
+            {freight ? <SysFreight /> : percent ? <SysPercent /> : <SysSurcharge />}
           </div>
           <div className="min-w-0">
             {editing ? (
@@ -896,7 +937,19 @@ function ChargeLineRow({ row, editable }: { row: ShipmentLine; editable: boolean
                 className="flex flex-wrap items-end gap-3"
                 onSubmit={(e) => e.preventDefault()}
               >
-                {freight ? null : (
+                {percent ? (
+                  <label className="block text-sm">
+                    <span className="mb-1 block text-stone-500">Percent</span>
+                    <NumericInput
+                      name="percent"
+                      decimal
+                      defaultValue={percentFromRate(row.charge_rate ?? 0)}
+                      className="w-28 rounded border px-2 py-1"
+                      aria-label="Percent"
+                      onChange={(e) => setPercentText(e.target.value)}
+                    />
+                  </label>
+                ) : freight ? null : (
                   <label className="block text-sm">
                     <span className="mb-1 block text-stone-500">Qty</span>
                     <NumericInput
@@ -908,17 +961,21 @@ function ChargeLineRow({ row, editable }: { row: ShipmentLine; editable: boolean
                     />
                   </label>
                 )}
-                <label className="block text-sm">
-                  <span className="mb-1 block text-stone-500">{freight ? "Cost" : "Price"}</span>
-                  <PriceInput
-                    name="price"
-                    defaultValue={row.price}
-                    className="w-28 rounded border px-2 py-1"
-                    aria-label={freight ? "Cost" : "Price"}
-                    onChange={(e) => setPriceText(e.target.value.replace(/[^0-9.]/g, ""))}
-                  />
-                </label>
+                {percent ? null : (
+                  <label className="block text-sm">
+                    <span className="mb-1 block text-stone-500">{freight ? "Cost" : "Price"}</span>
+                    <PriceInput
+                      name="price"
+                      defaultValue={row.price}
+                      className="w-28 rounded border px-2 py-1"
+                      aria-label={freight ? "Cost" : "Price"}
+                      onChange={(e) => setPriceText(e.target.value.replace(/[^0-9.]/g, ""))}
+                    />
+                  </label>
+                )}
               </form>
+            ) : percent ? (
+              <span className="text-sm tabular-nums">{formatPercent(row.charge_rate ?? 0)}</span>
             ) : freight ? (
               <span className="text-sm tabular-nums">{usd.format(row.price)}</span>
             ) : (
@@ -946,7 +1003,7 @@ function ChargeLineRow({ row, editable }: { row: ShipmentLine; editable: boolean
             ) : null}
           </div>
           <div className="mt-1 flex justify-end">
-            <span className={MONEY}>{usd.format(editing ? typed : lineAmount(row))}</span>
+            <span className={MONEY}>{usd.format(editing ? typed : lineAmount(row, merchandise))}</span>
           </div>
         </div>
       </td>

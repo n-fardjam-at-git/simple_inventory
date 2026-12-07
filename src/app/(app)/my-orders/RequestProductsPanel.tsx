@@ -10,9 +10,9 @@ import { FitList } from "@/components/list/FitList";
 import { SelectableRow, RowButtons, useList, useListRow } from "@/components/list/ListTable";
 import { useRefreshRow } from "@/components/list/useRefreshRow";
 import { CuttingDropQtyGrid } from "../cutting-orders/CuttingDropQtyGrid";
-import { SysFreight, SysSurcharge } from "@/components/icons/SysImages";
+import { SysFreight, SysPercent, SysSurcharge } from "@/components/icons/SysImages";
 import { PRODUCT_TYPE } from "@/lib/product-type";
-import { summarizeOrder } from "@/lib/order-summary";
+import { formatPercent, percentOf, summarizeOrder } from "@/lib/order-summary";
 import { addRequestProduct, removeRequestProduct, saveRequestQty } from "./actions";
 import { RequestSizesWindow } from "./RequestSizesWindow";
 import type { RequestCatalogChoice, RequestLine, RequestSetItem } from "./types";
@@ -29,7 +29,10 @@ type SizesTarget = {
   fromRow: boolean;
 };
 
-function lineExtended(line: RequestLine) {
+function lineExtended(line: RequestLine, merchandise = 0) {
+  if (line.type === PRODUCT_TYPE.surcharge && line.charge_rate != null) {
+    return percentOf(line.charge_rate, merchandise) ?? 0;
+  }
   if (line.type !== PRODUCT_TYPE.merchandise) {
     const qty = line.type === PRODUCT_TYPE.freight ? 1 : Number(line.qty) || 0;
     return qty * (Number(line.price) || 0);
@@ -332,6 +335,9 @@ function ProductTable({
     if (a.type !== b.type) return a.type - b.type;
     return a.name.localeCompare(b.name, "en", { sensitivity: "base" });
   });
+  const merchandise = lines
+    .filter((line) => line.type === PRODUCT_TYPE.merchandise)
+    .reduce((sum, line) => sum + lineExtended(line), 0);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <FitList
@@ -358,7 +364,7 @@ function ProductTable({
               onCloseSizes={onCloseSizes}
             />
           ) : (
-            <ChargeRow line={line} />
+            <ChargeRow line={line} merchandise={merchandise} />
           )
         }
       />
@@ -382,6 +388,7 @@ function Totals({ lines }: { lines: RequestLine[] }) {
       extended: lineExtended(line),
       shipped: 0,
       shipped_value: 0,
+      charge_rate: line.charge_rate ?? null,
     })),
   );
   const parts = [
@@ -604,26 +611,33 @@ function MerchandiseRow({
   );
 }
 
-function ChargeRow({ line }: { line: RequestLine }) {
+function ChargeRow({ line, merchandise }: { line: RequestLine; merchandise: number }) {
   const freight = line.type === PRODUCT_TYPE.freight;
+  const percent = !freight && line.charge_rate != null;
   const qty = freight ? 1 : Number(line.qty) || 0;
   return (
     <SelectableRow id={line.product_id}>
       <td className="w-[16%] min-w-0 break-words pr-2">
         <div className="font-medium leading-tight">{line.name}</div>
-        <p className="text-xs font-light text-stone-500">${Number(line.price).toFixed(2)}</p>
+        <p className="text-xs font-light text-stone-500">
+          {percent ? formatPercent(line.charge_rate ?? 0) : `$${Number(line.price).toFixed(2)}`}
+        </p>
       </td>
       <td className="min-w-0 pr-1">
         <div className="flex items-center gap-3">
-          {freight ? <SysFreight /> : <SysSurcharge />}
+          {freight ? <SysFreight /> : percent ? <SysPercent /> : <SysSurcharge />}
           <span className="text-sm tabular-nums">
-            {freight ? usd.format(Number(line.price) || 0) : `${qty} × ${usd.format(Number(line.price) || 0)}`}
+            {percent
+              ? formatPercent(line.charge_rate ?? 0)
+              : freight
+                ? usd.format(Number(line.price) || 0)
+                : `${qty} × ${usd.format(Number(line.price) || 0)}`}
           </span>
         </div>
       </td>
       <td className="w-52 pr-2 align-bottom">
         <div className="flex justify-end">
-          <span className={MONEY}>{usd.format(lineExtended(line))}</span>
+          <span className={MONEY}>{usd.format(lineExtended(line, merchandise))}</span>
         </div>
       </td>
     </SelectableRow>

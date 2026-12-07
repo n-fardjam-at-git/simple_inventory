@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { SelectableRow, RowButtons, useList, useListRow } from "@/components/list/ListTable";
 import { FitList } from "@/components/list/FitList";
+import { formatPercent, percentFromRate, rateFromPercent } from "@/lib/order-summary";
 import { isSpecialPriceStage, productTitle, productTypeLabel, priceStageLabel } from "@/lib/product-type";
 import { type SeasonRow } from "@/lib/season";
 import { deleteProduct, updateProductRow } from "@/app/(app)/products/actions";
@@ -21,6 +22,8 @@ export type Row = {
   type: number;
   name: string | null;
   standard_price: number;
+  /** Surcharge rate as a fraction. Null is a quantity × price charge. */
+  charge_rate?: number | null;
   price_stage?: number;
   availability?: string | null;
   is_active: boolean;
@@ -265,15 +268,17 @@ function ChargeRow({
   canEdit: boolean;
   showType: boolean;
 }) {
+  const rated = row.charge_rate != null;
+  const shownPrice = rated ? String(percentFromRate(row.charge_rate ?? 0)) : String(row.standard_price);
   const [name, setName] = useState(row.name ?? "");
-  const [price, setPrice] = useState(String(row.standard_price));
+  const [price, setPrice] = useState(shownPrice);
   const [active, setActive] = useState(row.is_active);
   const [, start] = useTransition();
   const [job, setJob] = useState<null | "save" | "delete">(null);
   const [err, setErr] = useState<string | null>(null);
   const snapshot = {
     name: row.name ?? "",
-    price: String(row.standard_price),
+    price: shownPrice,
     active: row.is_active,
   };
   const dirty =
@@ -281,13 +286,20 @@ function ChargeRow({
   const list = useList();
   function persist() {
     return new Promise<boolean>((resolve) => {
+      const rate = rated ? rateFromPercent(Number(price)) : null;
+      if (rated && rate == null) {
+        setErr("Enter a percent from 0 to 100.");
+        resolve(false);
+        return;
+      }
       setJob("save");
       start(async () => {
         try {
           const message = await updateProductRow(row.id, {
             name,
-            standard_price: Number(price) || 0,
+            standard_price: rated ? 0 : Number(price) || 0,
             is_active: active,
+            charge_rate: rate,
           });
           if (message) {
             setErr(message);
@@ -336,12 +348,18 @@ function ChargeRow({
       </td>
       <td>
         {editing ? (
-          <NumericInput
-            className="w-24 rounded border px-1 py-0.5"
-            decimal
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-          />
+          <span className="inline-flex items-center gap-1">
+            <NumericInput
+              className="w-24 rounded border px-1 py-0.5"
+              decimal
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              aria-label={rated ? "Percent" : "Price"}
+            />
+            {rated ? <span className="text-stone-500">%</span> : null}
+          </span>
+        ) : rated ? (
+          formatPercent(row.charge_rate ?? 0)
         ) : (
           `$${Number(row.standard_price).toFixed(2)}`
         )}

@@ -9,7 +9,7 @@ export default async function ProductChargesPage() {
   const { data } = await supabase
     .from("products")
     .select(
-      "id, type, name, standard_price, published, is_active, lots ( lot_no ), models ( name, items ( name ) )",
+      "id, type, name, standard_price, charge_rate, published, is_active, lots ( lot_no ), models ( name, items ( name ) )",
     )
     .in("type", [2, 3])
     .order("type")
@@ -20,6 +20,7 @@ export default async function ProductChargesPage() {
     type: p.type,
     name: p.name,
     standard_price: Number(p.standard_price),
+    charge_rate: p.charge_rate == null ? null : Number(p.charge_rate),
     is_active: p.is_active,
     lots: p.lots as { lot_no: string } | null,
     models: p.models as { name: string; items: { name: string } | null } | null,

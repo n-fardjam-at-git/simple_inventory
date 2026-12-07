@@ -67,18 +67,23 @@ async function chargeOnto(supabase: Db, shipmentId: string, productId: string) {
   if (!productId) return "Pick a charge.";
   const { data: product } = await supabase
     .from("products")
-    .select("type, is_active, standard_price")
+    .select("type, is_active, standard_price, charge_rate")
     .eq("id", productId)
     .maybeSingle();
   if (!product || product.type === PRODUCT_TYPE.merchandise) return "Merchandise ships from an order.";
   if (product.is_active === false) return "That charge is inactive.";
+  const rate = product.charge_rate == null ? null : Number(product.charge_rate);
   const { error } = await supabase.from("customer_shipment_products").insert({
     customer_shipment_id: shipmentId,
     product_id: productId,
     qty: 1,
-    price: Number(product.standard_price ?? 0),
+    price: rate != null ? 0 : Number(product.standard_price ?? 0),
+    charge_rate: rate,
   });
   if (!error) return null;
+  if (error.message.includes("charge_rate")) {
+    return "Run the percent surcharge SQL (0082) in the editor, then try again.";
+  }
   return error.code === "23505" ? "That charge is already on this shipment." : error.message;
 }
 
@@ -88,6 +93,7 @@ async function chargeSaved(
   lineId: string,
   priceRaw: unknown,
   qtyRaw: unknown,
+  rate?: number | null,
 ) {
   const { data: line } = await supabase
     .from("customer_shipment_products")
@@ -99,14 +105,21 @@ async function chargeSaved(
   if (!line || type == null || type === PRODUCT_TYPE.merchandise) {
     return "That charge is no longer on this shipment.";
   }
+  const percent = rate != null;
+  if (percent && (type !== PRODUCT_TYPE.surcharge || !Number.isFinite(rate) || rate < 0 || rate > 1)) {
+    return "Enter a percent from 0 to 100.";
+  }
   const price = Number(String(priceRaw ?? "").replace(/[$,\s]/g, ""));
-  if (!Number.isFinite(price) || price < 0) return "Enter a price of zero or more.";
-  const qty = type === PRODUCT_TYPE.freight ? 1 : Math.max(0, Math.round(Number(qtyRaw ?? 0) || 0));
+  if (!percent && (!Number.isFinite(price) || price < 0)) return "Enter a price of zero or more.";
+  const qty = percent || type === PRODUCT_TYPE.freight ? 1 : Math.max(0, Math.round(Number(qtyRaw ?? 0) || 0));
   const { error } = await supabase
     .from("customer_shipment_products")
-    .update({ qty, price })
+    .update(percent ? { qty: 1, price: 0, charge_rate: rate } : { qty, price })
     .eq("id", lineId)
     .eq("customer_shipment_id", shipmentId);
+  if (error?.message.includes("charge_rate")) {
+    return "Run the percent surcharge SQL (0082) in the editor, then try again.";
+  }
   return error ? error.message : null;
 }
 
@@ -369,8 +382,9 @@ export async function saveShipmentLineCharge(
   lineId: string,
   price: number,
   qty: number,
+  rate?: number | null,
 ): Promise<string | null> {
-  const message = await chargeSaved(await writer(), shipmentId, lineId, price, qty);
+  const message = await chargeSaved(await writer(), shipmentId, lineId, price, qty, rate);
   if (!message) refresh(shipmentId);
   return message;
 }
