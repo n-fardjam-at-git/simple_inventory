@@ -14,6 +14,7 @@ import type { SeasonRow } from "@/lib/season";
 import { addPicks, hasPick, isShippableOrder, removePick } from "@/lib/pick-list";
 import { usePickList, writePickBack } from "@/components/pick/usePickList";
 import { CustomerOrdersTable, type CustomerOrderRow, type OrderPickAll } from "./CustomerOrdersTable";
+import { StartPickingCard } from "./StartPickingCard";
 import { NewOrderForm } from "./NewOrderForm";
 import {
   OrderProductsPanel,
@@ -165,6 +166,8 @@ export function CustomerOrdersWorkspace({
     returnTo ? openProductId : null,
   );
   const [filterOpen, setFilterOpen] = useState(false);
+  const [pickingOpen, setPickingOpen] = useState(false);
+  const [pickingOrderId, setPickingOrderId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Filters>(EMPTY);
   const [applied, setApplied] = useState<Filters>(EMPTY);
   const [comboKey, setComboKey] = useState(0);
@@ -359,6 +362,14 @@ export function CustomerOrdersWorkspace({
           lines={lines}
           onOpen={setOpenId}
           pickAll={pickAll}
+          onOpenPickList={
+            mayPick
+              ? (orderId) => {
+                  setPickingOrderId(orderId);
+                  setPickingOpen(true);
+                }
+              : null
+          }
           focusId={focusId}
           focusNonce={focusNonce}
         />
@@ -380,6 +391,13 @@ export function CustomerOrdersWorkspace({
         catalog={catalog}
         charges={charges}
       />
+      {pickingOpen && pickingOrderId ? (
+        <StartPickingCard
+          userId={userId}
+          orderId={pickingOrderId}
+          onClose={() => setPickingOpen(false)}
+        />
+      ) : null}
       <DockedFilterPanel
         open={filterOpen}
         onClose={() => setFilterOpen(false)}

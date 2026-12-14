@@ -507,6 +507,34 @@ export async function removeShipmentLine(shipmentId: string, lineId: string) {
   refresh(shipmentId);
 }
 
+const NEXT_OPEN_STATUS: Record<string, string> = {
+  pending: "picking",
+  picking: "picked",
+  picked: "boxed_ready",
+};
+
+/** One step forward among the open statuses. Starting picking can store a picker. Ship still sets Shipped. */
+export async function advanceShipmentStatus(
+  shipmentId: string,
+  pickerId?: string | null,
+): Promise<string | null> {
+  const supabase = await writer();
+  const { data: shipment } = await supabase
+    .from("customer_shipments")
+    .select("status")
+    .eq("id", shipmentId)
+    .maybeSingle();
+  if (!shipment) return "That shipment is no longer here.";
+  const next = NEXT_OPEN_STATUS[shipment.status];
+  if (!next) return "This shipment has no next stage.";
+  const patch: Record<string, unknown> = { status: next };
+  if (next === "picking") patch.picker_id = pickerId?.trim() || null;
+  const { error } = await supabase.from("customer_shipments").update(patch).eq("id", shipmentId);
+  if (error) return error.message;
+  refresh(shipmentId);
+  return null;
+}
+
 /** Moves between the open statuses, or cancels. Shipped is set by Ship. */
 export async function setShipmentStatus(shipmentId: string, formData: FormData) {
   const supabase = await writer();

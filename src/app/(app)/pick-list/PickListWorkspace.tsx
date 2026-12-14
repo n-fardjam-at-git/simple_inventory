@@ -156,7 +156,17 @@ function backHref(back: PickBack | null) {
   return `/customer-orders?order=${encodeURIComponent(back.order_id)}${product}`;
 }
 
-export function PickListWorkspace({ userId }: { userId: string }) {
+export function PickListWorkspace({
+  userId,
+  surface = "page",
+  orderId = null,
+}: {
+  userId: string;
+  /** The Shipping page, or the Start/manage picking card on Customer orders. */
+  surface?: "page" | "card";
+  /** On the card, only this order's selected lines. The page keeps every order. */
+  orderId?: string | null;
+}) {
   const { list, ready, update } = usePickList(userId);
   const [data, setData] = useState<(PickData & { forIds: string }) | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -172,6 +182,8 @@ export function PickListWorkspace({ userId }: { userId: string }) {
   const [created, setCreated] = useState<{ id: string; shipment_no: number; added?: boolean } | null>(
     null,
   );
+  /** On the card, Add to an existing picking shows only when a matching open shipment exists. */
+  const [canAdd, setCanAdd] = useState(false);
 
   const idsKey = useMemo(() => [...new Set(pickedOrderIds(list))].sort().join(","), [list]);
 
@@ -233,8 +245,39 @@ export function PickListWorkspace({ userId }: { userId: string }) {
     );
   }, [data, idsKey, list, update]);
 
-  const branches = useMemo(() => (data ? buildBranches(list, data) : []), [list, data]);
+  const branches = useMemo(() => {
+    const all = data ? buildBranches(list, data) : [];
+    if (!orderId) return all;
+    return all.flatMap((item) => {
+      const orders = item.orders.filter((entry) => entry.order.id === orderId);
+      if (!orders.length) return [];
+      return [{ ...item, head: orders[0].order, orders }];
+    });
+  }, [list, data, orderId]);
   const branch = branches.find((item) => item.key === branchKey) ?? null;
+
+  useEffect(() => {
+    if (!orderId) return;
+    setBranchKey(branches[0]?.key ?? null);
+  }, [orderId, branches]);
+
+  const addCustomerId = surface === "card" ? branch?.customer_id ?? null : null;
+  const addShipKey = surface === "card" ? branch?.head.ship_key ?? null : null;
+  useEffect(() => {
+    if (!addCustomerId || !addShipKey) {
+      setCanAdd(false);
+      return;
+    }
+    let alive = true;
+    setCanAdd(false);
+    void loadOpenShipments(addCustomerId).then((result) => {
+      if (!alive) return;
+      setCanAdd("error" in result ? false : result.some((shipment) => shipment.ship_key === addShipKey));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [addCustomerId, addShipKey]);
 
   const onBranchSelect = useCallback((key: string | null) => {
     setBranchKey(key);
@@ -327,6 +370,13 @@ export function PickListWorkspace({ userId }: { userId: string }) {
   }
 
   function clear() {
+    if (orderId) {
+      if (!confirm("Take this order off the pick list?")) return;
+      setCreated(null);
+      setErr(null);
+      update((current) => removeOrders(current, [orderId]));
+      return;
+    }
     if (!confirm("Clear the pick list?")) return;
     setCreated(null);
     setErr(null);
@@ -335,8 +385,9 @@ export function PickListWorkspace({ userId }: { userId: string }) {
 
   const loading = !ready || data === null || data.forIds !== idsKey;
 
-  return (
-    <FitPage>
+  const body = (
+    <>
+      {surface === "page" ? (
       <PageTitle
         title="Pick list"
         actions={
@@ -356,6 +407,17 @@ export function PickListWorkspace({ userId }: { userId: string }) {
           </div>
         }
       />
+      ) : (orderId
+          ? list.some((customer) =>
+              customer.orders.some((item) => item.order_id === orderId && item.products.length > 0),
+            )
+          : list.length > 0) ? (
+        <div className="flex shrink-0 justify-end">
+          <button type="button" className={BUTTON} onClick={clear}>
+            Clear
+          </button>
+        </div>
+      ) : null}
       {loadErr ? (
         <DismissNote className="shrink-0 text-xs text-red-700" onDismiss={() => setLoadErr(null)}>
           {loadErr}
@@ -372,6 +434,7 @@ export function PickListWorkspace({ userId }: { userId: string }) {
         </p>
       ) : null}
       <div className="flex min-h-0 flex-1 gap-3">
+        {surface === "card" ? null : (
         <div className="flex min-h-0 w-1/2 min-w-0 flex-col">
           <FitList
             items={branches}
@@ -391,7 +454,12 @@ export function PickListWorkspace({ userId }: { userId: string }) {
             renderRow={(item) => <BranchRow branch={item} />}
           />
         </div>
-        <div className="flex min-h-0 w-1/2 min-w-0 flex-col overflow-hidden rounded-lg border border-stone-300 bg-white p-3">
+        )}
+        <div
+          className={`flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-stone-300 bg-white p-3 ${
+            surface === "card" ? "w-full" : "w-1/2"
+          }`}
+        >
           {branch ? (
             <>
               <div className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-300 pb-2">
@@ -404,6 +472,7 @@ export function PickListWorkspace({ userId }: { userId: string }) {
                   </span>
                 </h2>
                 <div className="flex shrink-0 items-center gap-2">
+                  {surface === "card" && !canAdd ? null : (
                   <button
                     type="button"
                     className={CART_BUTTON}
@@ -411,8 +480,11 @@ export function PickListWorkspace({ userId }: { userId: string }) {
                     onClick={openAdd}
                   >
                     <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
-                    <span className="relative">Add to shipment</span>
+                    <span className="relative">
+                      {surface === "card" ? "Add to an existing picking" : "Add to shipment"}
+                    </span>
                   </button>
+                  )}
                   <span className="relative inline-flex">
                     <button
                       type="button"
@@ -421,7 +493,9 @@ export function PickListWorkspace({ userId }: { userId: string }) {
                       onClick={openCreate}
                     >
                     <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
-                    <span className="relative">Create shipment</span>
+                    <span className="relative">
+                      {surface === "card" ? "Start picking" : "Create shipment"}
+                    </span>
                     </button>
                   </span>
                   <span className="mx-0.5 h-6 w-px shrink-0 bg-stone-300" aria-hidden />
@@ -466,8 +540,14 @@ export function PickListWorkspace({ userId }: { userId: string }) {
                 />
               </div>
             </>
-          ) : loading || list.length === 0 ? (
-            <p className="m-auto text-sm text-stone-500">{loading ? "Loading…" : "The pick list is empty."}</p>
+          ) : surface === "card" || loading || list.length === 0 ? (
+            <p className="m-auto text-sm text-stone-500">
+              {loading
+                ? "Loading…"
+                : surface === "card"
+                  ? "This order has no selected lines."
+                  : "The pick list is empty."}
+            </p>
           ) : (
             <EmptyDetails src="/landing/shipping.jpg" label="Select a customer." />
           )}
@@ -476,6 +556,12 @@ export function PickListWorkspace({ userId }: { userId: string }) {
       {addOpen && branch ? (
         <AddToShipmentCard
           key={branch.key}
+          title={surface === "card" ? "Add to an existing picking" : "Add to shipment"}
+          empty={
+            surface === "card"
+              ? "No open picking matches this order."
+              : "No open shipment matches this pick list."
+          }
           customerId={branch.customer_id}
           shipKey={branch.head.ship_key}
           busy={adding}
@@ -488,6 +574,8 @@ export function PickListWorkspace({ userId }: { userId: string }) {
       {createOpen && branch ? (
         <CreateShipmentCard
           key={branch.key}
+          title={surface === "card" ? "Start picking" : "Create shipment"}
+          action={surface === "card" ? "Start" : "Create"}
           defaultPriorityId={branch.head.priority_id}
           busy={creating}
           onCreate={createShipment}
@@ -496,7 +584,12 @@ export function PickListWorkspace({ userId }: { userId: string }) {
           }}
         />
       ) : null}
-    </FitPage>
+    </>
+  );
+  return surface === "card" ? (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">{body}</div>
+  ) : (
+    <FitPage>{body}</FitPage>
   );
 }
 
@@ -530,11 +623,15 @@ function PriorityField({
 
 /** The method's priority, already selected, so it can be accepted or changed. */
 function CreateShipmentCard({
+  title,
+  action,
   defaultPriorityId,
   busy,
   onCreate,
   onClose,
 }: {
+  title: string;
+  action: string;
   defaultPriorityId: string | null;
   busy: boolean;
   onCreate: (priorityId: string) => Promise<string | null>;
@@ -573,12 +670,12 @@ function CreateShipmentCard({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-transparent p-4"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-transparent p-4"
       onClick={onClose}
     >
       <Card className="w-full max-w-sm shadow-lg" onClick={(event) => event.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between gap-3">
-          <p className="font-medium">Create shipment</p>
+          <p className="font-medium">{title}</p>
           <button
             type="button"
             className="rounded border border-stone-300 px-2.5 py-1 text-lg leading-none text-stone-700 hover:bg-stone-100"
@@ -605,7 +702,7 @@ function CreateShipmentCard({
         {priorityId ? (
           <div className="mt-4 flex items-center gap-2">
             <Btn type="button" busy={busy} onClick={() => void create()}>
-              Create
+              {action}
             </Btn>
             <button type="button" className={BUTTON} disabled={busy} onClick={onClose}>
               Cancel
@@ -620,12 +717,16 @@ function CreateShipmentCard({
 
 /** Open shipments of this customer whose addresses, terms, shipping method, and sales rep match. */
 function AddToShipmentCard({
+  title,
+  empty,
   customerId,
   shipKey,
   busy,
   onAdd,
   onClose,
 }: {
+  title: string;
+  empty: string;
   customerId: string;
   shipKey: string;
   busy: boolean;
@@ -684,12 +785,12 @@ function AddToShipmentCard({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-transparent p-4"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-transparent p-4"
       onClick={onClose}
     >
       <Card className="w-full max-w-sm shadow-lg" onClick={(event) => event.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between gap-3">
-          <p className="font-medium">Add to shipment</p>
+          <p className="font-medium">{title}</p>
           <button
             type="button"
             className="rounded border border-stone-300 px-2.5 py-1 text-lg leading-none text-stone-700 hover:bg-stone-100"
@@ -706,7 +807,7 @@ function AddToShipmentCard({
             {loadErr}
           </DismissNote>
         ) : options.length === 0 ? (
-          <p className="text-sm text-stone-600">No open shipment matches this pick list.</p>
+          <p className="text-sm text-stone-600">{empty}</p>
         ) : (
           <label className="block text-sm">
             <span className="mb-1 block text-xs text-stone-500">Shipment</span>

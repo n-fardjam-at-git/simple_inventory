@@ -14,12 +14,13 @@ import { SysFolder, SysFolderOpen } from "@/components/icons/SysImages";
 import {
   isOpenShipment,
   SHIPMENT_OPEN_STATUS,
+  SHIPMENT_STATUS,
   shipmentStatusLabel,
 } from "@/lib/customer-shipment";
 import { summarizeOrder } from "@/lib/order-summary";
 import { FieldClear } from "../customer-orders/NewOrderForm";
 import { WorkingBeside } from "@/components/WorkingBeside";
-import { deleteShipment, saveShipmentHeader, shipShipmentOn } from "./actions";
+import { advanceShipmentStatus, deleteShipment, saveShipmentHeader, shipShipmentOn } from "./actions";
 import { shipmentSummaryLine, type ShipmentLine } from "./ShipmentProductsPanel";
 
 export type CustomerShipmentRow = {
@@ -55,7 +56,7 @@ export type CustomerShipmentRow = {
   bill_to: string[];
 };
 
-export type ShipmentPicker = { id: string; label: string };
+export type ShipmentPicker = { id: string; label: string; title?: string | null };
 
 function todayIso() {
   const now = new Date();
@@ -140,6 +141,7 @@ export function CustomerShipmentsTable({
         shipment={selected}
         lines={selected ? lines.filter((line) => line.customer_shipment_id === selected.id) : []}
         canWrite={canWrite}
+        pickers={pickers}
         deleting={deleting}
         deleteError={deleteErr}
         onDismissDeleteError={() => setDeleteErr(null)}
@@ -200,6 +202,7 @@ function ShipmentDetailsPanel({
   shipment,
   lines,
   canWrite,
+  pickers,
   deleting,
   deleteError,
   onDismissDeleteError,
@@ -211,6 +214,7 @@ function ShipmentDetailsPanel({
   shipment: CustomerShipmentRow | null;
   lines: ShipmentLine[];
   canWrite: boolean;
+  pickers: ShipmentPicker[];
   deleting: boolean;
   deleteError: string | null;
   onDismissDeleteError: () => void;
@@ -316,6 +320,14 @@ function ShipmentDetailsPanel({
               {deleteError}
             </DismissNote>
           ) : null}
+          <ShipmentStatusRadios
+            status={shipment.status}
+            shipmentId={shipment.id}
+            canWrite={canWrite}
+            pickers={pickers}
+            pickerId={shipment.picker_id}
+            onShip={onShip}
+          />
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto pt-3 [&>*]:shrink-0">
             <Section cols={4}>
               <Fact label="Picker" value={shipment.picker || "—"} />
@@ -629,6 +641,237 @@ function ShipmentEditCard({
 
 const GROUP = "overflow-hidden rounded-md border border-stone-300 bg-stone-50";
 const GROUP_BODY = "px-3 py-2";
+
+const SHIPMENT_STAGE_LINES: (typeof SHIPMENT_STATUS)[number][][] = [
+  ["pending", "picking", "picked", "boxed_ready"],
+  ["shipped", "canceled"],
+];
+
+function StartPickingCard({
+  shipmentId,
+  pickerId,
+  pickers,
+  onClose,
+}: {
+  shipmentId: string;
+  pickerId: string | null;
+  pickers: ShipmentPicker[];
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const options = pickers.filter((person) => person.title?.trim().toLowerCase() === "picker");
+  const [picked, setPicked] = useState(
+    pickerId && options.some((person) => person.id === pickerId) ? pickerId : "",
+  );
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  function close() {
+    if (!busy) onClose();
+  }
+
+  async function start() {
+    if (busy) return;
+    setErr(null);
+    setBusy(true);
+    try {
+      const message = await advanceShipmentStatus(shipmentId, picked);
+      if (message) {
+        setErr(message);
+        return;
+      }
+      router.refresh();
+      onClose();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-transparent p-4" onClick={close}>
+      <Card className="w-full max-w-sm shadow-lg" onClick={(event) => event.stopPropagation()}>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="font-medium">Start Picking</p>
+          <button
+            type="button"
+            className="rounded border border-stone-300 px-2.5 py-1 text-lg leading-none text-stone-700 hover:bg-stone-100"
+            aria-label="Close"
+            onClick={close}
+          >
+            ×
+          </button>
+        </div>
+        <label className="mb-3 block text-sm">
+          <span className="mb-1 block text-xs text-stone-500">Picker</span>
+          <ComboBox
+            allowEmpty
+            placeholder="Picker"
+            aria-label="Picker"
+            className="w-full rounded border py-1 pl-2"
+            value={picked}
+            onChange={setPicked}
+            options={options}
+          />
+        </label>
+        {err ? (
+          <DismissNote className="mb-3 text-xs text-red-700" onDismiss={() => setErr(null)}>
+            {err}
+          </DismissNote>
+        ) : null}
+        <div className="flex items-center gap-2">
+          <Btn type="button" busy={busy} onClick={() => void start()}>
+            Start Picking
+          </Btn>
+          <button
+            type="button"
+            className="rounded border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-800 hover:bg-stone-50"
+            disabled={busy}
+            onClick={close}
+          >
+            Cancel
+          </button>
+        </div>
+      </Card>
+    </div>,
+    document.body,
+  );
+}
+
+const NEXT_STAGE: Record<string, { label: string; status?: string; ship?: boolean; picker?: boolean }> = {
+  pending: { label: "Start Picking", status: "picking", picker: true },
+  picking: { label: "Picked", status: "picked" },
+  picked: { label: "Boxed & Ready", status: "boxed_ready" },
+  boxed_ready: { label: "Ship", ship: true },
+};
+
+/** Header status as one radio per stage. The arrow moves an open shipment one step forward. */
+function ShipmentStatusRadios({
+  status,
+  shipmentId,
+  canWrite,
+  pickers,
+  pickerId,
+  onShip,
+}: {
+  status: string;
+  shipmentId: string;
+  canWrite: boolean;
+  pickers: ShipmentPicker[];
+  pickerId: string | null;
+  onShip: () => void;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const step = NEXT_STAGE[status];
+
+  useEffect(() => {
+    setErr(null);
+    setPicking(false);
+  }, [shipmentId, status]);
+
+  async function advance() {
+    if (!step || busy) return;
+    if (step.ship) {
+      onShip();
+      return;
+    }
+    if (step.picker) {
+      setPicking(true);
+      return;
+    }
+    setErr(null);
+    setBusy(true);
+    try {
+      const message = await advanceShipmentStatus(shipmentId);
+      if (message) setErr(message);
+      else router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className={`${GROUP} mt-2 text-xs`} role="radiogroup" aria-label="Shipment stage" aria-readonly="true">
+      <div className="flex items-center gap-2 border-b border-stone-300 bg-stone-200 px-3 py-1">
+        <h3 className="text-xs font-semibold text-stone-800">Shipment stage</h3>
+        {canWrite && step ? (
+          <span className="relative inline-flex items-center">
+            <button
+              type="button"
+              className="h-7 bg-[#F5A024] pr-5 pl-3 text-xs font-semibold whitespace-nowrap text-white disabled:opacity-40"
+              style={{ clipPath: "polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%)" }}
+              disabled={busy}
+              title={
+                step.ship
+                  ? "Ship this shipment"
+                  : `Set the status to ${shipmentStatusLabel(step.status)}`
+              }
+              onClick={() => void advance()}
+            >
+              {step.label}
+            </button>
+            {busy ? <WorkingBeside side="right" /> : null}
+          </span>
+        ) : null}
+      </div>
+      {err ? (
+        <DismissNote className="px-3 pt-2 text-xs text-red-700" onDismiss={() => setErr(null)}>
+          {err}
+        </DismissNote>
+      ) : null}
+      {picking ? (
+        <StartPickingCard
+          shipmentId={shipmentId}
+          pickerId={pickerId}
+          pickers={pickers}
+          onClose={() => setPicking(false)}
+        />
+      ) : null}
+      <div className={`${GROUP_BODY} space-y-1`}>
+        {SHIPMENT_STAGE_LINES.map((line, lineIndex) => {
+          const radios = line.map((item, itemIndex) => {
+            const on = item === status;
+            const color =
+              item === "pending" ? "text-red-700" : item === "picking" ? "text-yellow-600" : "text-stone-800";
+            return (
+              <label
+                key={item}
+                className={`pointer-events-none inline-flex items-center gap-1 ${color} ${on ? "font-semibold" : "font-normal"}`}
+              >
+                {lineIndex === 0 ? <span className="tabular-nums">{itemIndex + 1}</span> : null}
+                <input
+                  type="radio"
+                  name={`shipment-status-${shipmentId}`}
+                  checked={on}
+                  tabIndex={-1}
+                  onChange={() => {}}
+                />
+                {shipmentStatusLabel(item)}
+              </label>
+            );
+          });
+          if (lineIndex === 1) {
+            return (
+              <div key={line[0]} className="flex items-center gap-2">
+                <span className="tabular-nums text-stone-800">5</span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-stone-300 bg-white px-2 py-1">
+                  {radios}
+                </div>
+              </div>
+            );
+          }
+          return (
+            <div key={line[0]} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {radios}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
 /** Highlighted block header across the top of a group. */
 function GroupHeader({ children }: { children: ReactNode }) {

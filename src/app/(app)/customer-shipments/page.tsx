@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { dutyAllows, enforceDuty, requireRoles } from "@/lib/auth";
-import { titleFrom, withTitle } from "@/lib/staff-name";
+import { titleFrom } from "@/lib/staff-name";
 import type { MatrixDrop, MatrixSize } from "@/components/matrix/QtyMatrix";
 import { SHIPPABLE_ORDER_STATUS } from "@/lib/customer-shipment";
 import { formatPercent } from "@/lib/order-summary";
@@ -87,7 +87,7 @@ export default async function CustomerShipmentsPage({
   const pickerName = (id: string | null) => {
     const person = (people ?? []).find((row) => row.id === id);
     const name = person?.display_name?.trim();
-    return name ? withTitle(name, titleFrom(person?.staff_titles)) : null;
+    return name || null;
   };
 
   const [{ data: customers }, { data: pickers }, { data: orders }, { data: charges }] = canWrite
@@ -241,7 +241,8 @@ export default async function CustomerShipmentsPage({
           .filter((person) => person.role === "admin" || person.shipping === "view" || person.shipping === "edit")
           .map((person) => ({
             id: person.id,
-            label: withTitle(person.display_name?.trim() || "Staff", titleFrom(person.staff_titles)),
+            label: person.display_name?.trim() || "Staff",
+            title: titleFrom(person.staff_titles),
           }))}
         orders={(orders ?? []).map((order) => ({
           id: order.id,

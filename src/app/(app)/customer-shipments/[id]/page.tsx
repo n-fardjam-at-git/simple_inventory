@@ -2,7 +2,6 @@ import Link from "next/link";
 import { DismissNote } from "@/components/DismissNote";
 import { createClient } from "@/lib/supabase/server";
 import { dutyAllows, enforceDuty, requireRoles } from "@/lib/auth";
-import { titleFrom, withTitle } from "@/lib/staff-name";
 import { loadProductMatrix } from "@/lib/products";
 import { QtyMatrix } from "@/components/matrix/QtyMatrix";
 import { ComboBox } from "@/components/ComboBox";
@@ -125,7 +124,7 @@ export default async function CustomerShipmentDetail({
   const pickerName = (personId: string | null) => {
     const person = (people ?? []).find((row) => row.id === personId);
     const name = person?.display_name?.trim();
-    return name ? withTitle(name, titleFrom(person?.staff_titles)) : "—";
+    return name || "—";
   };
 
   const [{ data: pickers }, { data: orders }, { data: charges }] = editable
@@ -280,7 +279,7 @@ export default async function CustomerShipmentDetail({
                     .filter((person) => person.role === "admin" || person.shipping === "view" || person.shipping === "edit")
                     .map((person) => (
                     <option key={person.id} value={person.id}>
-                      {withTitle(person.display_name?.trim() || "Staff", titleFrom(person.staff_titles))}
+                      {person.display_name?.trim() || "Staff"}
                     </option>
                   ))}
                 </select>

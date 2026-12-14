@@ -33,6 +33,13 @@ export default function LoginPage() {
       }
       router.push("/");
       router.refresh();
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : "";
+      setError(
+        message === "Failed to fetch"
+          ? "Could not reach the server. Check the connection and try again."
+          : message || "Could not sign in.",
+      );
     } finally {
       setSigningIn(false);
     }

@@ -12,7 +12,7 @@ import { WorkingBeside } from "@/components/WorkingBeside";
 import { Btn, Card } from "@/components/ui";
 import { SysApprove, SysApproved, SysFolder, SysFolderOpen, SysPrint } from "@/components/icons/SysImages";
 import { customerPickLabel } from "@/lib/customer";
-import { isApprovedOrder, orderStatusLabel } from "@/lib/customer-order";
+import { isApprovedOrder, ORDER_STATUS, orderStatusLabel } from "@/lib/customer-order";
 import { isPickableLine, isShippableOrder } from "@/lib/pick-list";
 import { summarizeOrder } from "@/lib/order-summary";
 import { summaryLine, type OrderProductLine } from "./OrderProductsPanel";
@@ -61,7 +61,7 @@ export type CustomerOrderRow = {
   ship_key: string;
 };
 
-/** Pick all on the details header. Null when this login cannot ship. */
+/** Select for picking on the details header. Null when this login cannot ship. */
 export type OrderPickAll = {
   isPicked: (orderId: string, productId: string) => boolean;
   onPickAll: (order: CustomerOrderRow, productIds: string[]) => void;
@@ -136,6 +136,7 @@ export function CustomerOrdersTable({
   lines,
   onOpen,
   pickAll = null,
+  onOpenPickList = null,
   focusId = null,
   focusNonce = 0,
 }: {
@@ -151,6 +152,8 @@ export function CustomerOrdersTable({
   seasons: OrderSeason[];
   terms: OrderTerm[];
   onOpen: (id: string) => void;
+  /** Opens Start/manage picking for the order selected in the details. */
+  onOpenPickList?: ((orderId: string) => void) | null;
   focusId?: string | null;
   focusNonce?: number;
 }) {
@@ -195,6 +198,7 @@ export function CustomerOrdersTable({
         order={selected}
         mayApprove={mayApprove}
         pickAll={pickAll}
+        onOpenPickList={onOpenPickList}
         lines={selected ? lines.filter((line) => line.customer_order_id === selected.id) : []}
         deleting={deleting}
         deleteError={deleteErr}
@@ -264,12 +268,14 @@ function OrderDetailsPanel({
   deleteError,
   onDismissDeleteError,
   onOpen,
+  onOpenPickList,
   onEdit,
   onDelete,
 }: {
   order: CustomerOrderRow | null;
   mayApprove: boolean;
   pickAll: OrderPickAll | null;
+  onOpenPickList: ((orderId: string) => void) | null;
   lines: OrderProductLine[];
   deleting: boolean;
   deleteError: string | null;
@@ -291,13 +297,16 @@ function OrderDetailsPanel({
   const approved = isApprovedOrder(order?.status);
   /** An approval is revoked only while no shipment is open for the order. */
   const canRevoke = mayApprove && order?.status === "approved";
-  /** Open lines of an order that can ship, for Pick all. */
+  /** Open lines of an order that can ship, for Select for picking. */
   const pickable =
     pickAll && order && isShippableOrder(order.status)
       ? lines.filter(isPickableLine).map((line) => line.product_id)
       : [];
   const allPicked =
     Boolean(pickAll && order) && pickable.every((id) => pickAll!.isPicked(order!.id, id));
+  const hasPicks = Boolean(
+    order && pickAll && lines.some((line) => pickAll.isPicked(order.id, line.product_id)),
+  );
 
   useEffect(() => {
     setApproveErr(null);
@@ -412,22 +421,33 @@ function OrderDetailsPanel({
             </div>
             </div>
             <div className="mt-1 flex h-[34px] items-center justify-end gap-2">
+              {onOpenPickList && hasPicks && order ? (
+                <button
+                  type="button"
+                  className="relative h-[30px] overflow-hidden rounded-lg border border-[#FDE68A]/60 bg-[linear-gradient(135deg,#F59E0B,#D97706)] px-3 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(217,119,6,0.28)]"
+                  title="Start or manage picking"
+                  onClick={() => onOpenPickList(order.id)}
+                >
+                  <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                  <span className="relative">Start/manage picking</span>
+                </button>
+              ) : null}
               {pickAll && pickable.length ? (
                 <button
                   type="button"
                   className="rounded border border-stone-300 px-2 py-1 text-xs hover:bg-stone-100 disabled:opacity-40"
                   title={
                     allPicked
-                      ? "Every open product of this order is on the pick list"
-                      : "Add every open product of this order to the pick list"
+                      ? "Every open line of this order is selected for the pick list"
+                      : "Select every open line of this order for the pick list"
                   }
                   disabled={allPicked}
                   onClick={() => pickAll.onPickAll(order, pickable)}
                 >
-                  {allPicked ? "Picked" : "Pick all"}
+                  {allPicked ? "Selected" : "Select for picking"}
                 </button>
               ) : null}
-              {pickAll && pickable.length ? (
+              {(pickAll && pickable.length) || (onOpenPickList && hasPicks) ? (
                 <span className="mx-0.5 h-6 w-px shrink-0 bg-stone-300" aria-hidden />
               ) : null}
               <div className="[&>div]:flex-nowrap">
@@ -453,6 +473,7 @@ function OrderDetailsPanel({
               {revokeErr}
             </DismissNote>
           ) : null}
+          <OrderStatusRadios status={order.status} orderId={order.id} />
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto pt-3 [&>*]:shrink-0">
             <Section cols={3}>
               <Fact label="PO No" value={order.po_no || "—"} />
@@ -636,6 +657,60 @@ function OrderSummaryGroup({ lines, onOpen }: { lines: OrderProductLine[]; onOpe
             </tr>
           </tbody>
         </table>
+      </div>
+    </section>
+  );
+}
+
+const STATUS_LINES: (typeof ORDER_STATUS)[number][][] = [
+  ["pending", "approved", "picking", "back_order"],
+  ["short_shipped", "complete", "canceled"],
+];
+
+/** Header status as one radio per stage. Shows where the order is. Does not write. */
+function OrderStatusRadios({ status, orderId }: { status: string; orderId: string }) {
+  return (
+    <section className={`${GROUP} mt-2 text-xs`} role="radiogroup" aria-label="Order stage" aria-readonly="true">
+      <GroupHeader>Order stage</GroupHeader>
+      <div className={`${GROUP_BODY} space-y-1`}>
+      {STATUS_LINES.map((line, lineIndex) => {
+        const radios = line.map((item, itemIndex) => {
+          const on = item === status;
+          const color =
+            item === "approved" ? "text-red-700" : item === "picking" ? "text-yellow-600" : "text-stone-800";
+          return (
+            <label
+              key={item}
+              className={`pointer-events-none inline-flex items-center gap-1 ${color} ${on ? "font-semibold" : "font-normal"}`}
+            >
+              {lineIndex === 0 ? <span className="tabular-nums">{itemIndex + 1}</span> : null}
+              <input
+                type="radio"
+                name={`order-status-${orderId}`}
+                checked={on}
+                tabIndex={-1}
+                onChange={() => {}}
+              />
+              {orderStatusLabel(item)}
+            </label>
+          );
+        });
+        if (lineIndex === 1) {
+          return (
+            <div key={line[0]} className="flex items-center gap-2">
+              <span className="tabular-nums text-stone-800">5</span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-stone-300 bg-white px-2 py-1">
+                {radios}
+              </div>
+            </div>
+          );
+        }
+        return (
+          <div key={line[0]} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {radios}
+          </div>
+        );
+      })}
       </div>
     </section>
   );

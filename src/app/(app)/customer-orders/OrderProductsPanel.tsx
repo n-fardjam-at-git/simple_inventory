@@ -144,8 +144,8 @@ const PanelModeContext = createContext({ showLifecycle: true, readOnly: false, s
 const PickContext = createContext<OrderPick | null>(null);
 
 /**
- * Pick on a product row: adds the order product to the pick list. A picked row reads
- * Picked, and a second click takes it off. It shows while the line can still ship.
+ * Select on a product row: adds the order product to the pick list. A selected row reads
+ * Selected, and a second click takes it off. It shows while the line can still ship.
  * A line that is on an open shipment reads Picking instead: plain text, not a button.
  */
 function PickButton({ row }: { row: OrderProductLine }) {
@@ -167,10 +167,14 @@ function PickButton({ row }: { row: OrderProductLine }) {
     <button
       type="button"
       className={`text-xs underline ${picked ? "font-medium text-teal-800" : "text-stone-700"}`}
-      title={picked ? "Take off the pick list" : "Add to the pick list"}
+      title={
+        picked
+          ? "Selected for the pick list. Click to take it off."
+          : "Select this line for the pick list"
+      }
       onClick={() => pick.onToggle(row.product_id)}
     >
-      {picked ? "Picked" : "Pick"}
+      {picked ? "Selected" : "Select"}
     </button>
   );
 }
