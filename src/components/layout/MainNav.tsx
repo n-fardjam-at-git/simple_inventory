@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { leaveOpenListEdits, listEditOpen } from "@/components/list/ListTable";
 import { PickListCount } from "@/components/pick/PickListNav";
 
 export type NavLinkItem = {
@@ -68,8 +69,21 @@ export function onNamedTabClick(event: ReactMouseEvent<HTMLAnchorElement>, href:
   openNamedTab(href);
 }
 
+/** A menu link leaves an open row edit only after the list confirms. */
+export function onMenuLeaveClick(
+  event: ReactMouseEvent<HTMLAnchorElement>,
+  href: string,
+  go: (href: string) => void,
+) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  if (!listEditOpen()) return;
+  event.preventDefault();
+  leaveOpenListEdits(() => go(href));
+}
+
 export function MainNav({ entries, userId }: { entries: NavEntry[]; userId: string }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState<string | null>(null);
   const navRef = useRef<HTMLElement>(null);
 
@@ -105,6 +119,7 @@ export function MainNav({ entries, userId }: { entries: NavEntry[]; userId: stri
               rel={entry.item.newTab ? "noreferrer" : undefined}
               className={`${ITEM} ${current ? "bg-stone-100 font-medium text-stone-900" : ""}`}
               aria-current={current ? "page" : undefined}
+              onClick={(event) => onMenuLeaveClick(event, entry.item.href, (href) => router.push(href))}
             >
               {entry.item.label}
               <NavMarks item={entry.item} userId={userId} />
@@ -147,9 +162,15 @@ export function MainNav({ entries, userId }: { entries: NavEntry[]; userId: stri
                       }`}
                       aria-current={here ? "page" : undefined}
                       onClick={(event) => {
-                        if (!item.newTab) return;
-                        onNamedTabClick(event, item.href);
-                        setOpen(null);
+                        if (item.newTab) {
+                          onNamedTabClick(event, item.href);
+                          setOpen(null);
+                          return;
+                        }
+                        onMenuLeaveClick(event, item.href, (href) => {
+                          setOpen(null);
+                          router.push(href);
+                        });
                       }}
                     >
                       {item.label}

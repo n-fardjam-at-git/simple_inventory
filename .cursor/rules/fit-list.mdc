@@ -23,6 +23,7 @@ Shared UI in `src/components/list/ListTable.tsx` (`ListTable`, `SelectableRow`, 
 - Click another row while **clean** → leave edit and select (or start edit if they clicked Edit).
 - Click away while **dirty** → modal **Save** or **Cancel** (discard), then navigate.
 - `tryLeave(fn)` for pagination or other navigation with the same prompt.
+- While a row is in edit, the main menu looks inactive. A menu link, a menu group, a dashboard menu link, or **Sign out** asks first: a dirty row uses that same Save / Cancel prompt; a clean edit asks **Cancel editing this row?** with **Stay** and **Cancel edit**. Then the edit is left and the page changes. A link that opens a new tab leaves the edit as it is.
 
 ## Variants
 

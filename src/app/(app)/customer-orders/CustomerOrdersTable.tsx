@@ -39,6 +39,8 @@ export type CustomerOrderRow = {
   start_date: string | null;
   cancel_date: string | null;
   status: string;
+  /** Merchandise quantity already shipped. Only Admin can delete an order above zero. */
+  shipped_qty: number;
   left_to_ship: number;
   future_season: string | null;
   terms: string | null;
@@ -127,6 +129,8 @@ function headerInitial(order: CustomerOrderRow, addresses: OrderAddress[]): Orde
 export function CustomerOrdersTable({
   rows,
   mayApprove,
+  canWrite,
+  isAdmin,
   customers,
   addresses,
   shipmentMethods,
@@ -145,6 +149,10 @@ export function CustomerOrdersTable({
   rows: CustomerOrderRow[];
   /** Admin and warehouse approve and revoke. A sales rep only sees the stamp. */
   mayApprove: boolean;
+  /** Admin, warehouse with Sales at Edit, and the sales rep. View only reads. */
+  canWrite: boolean;
+  /** Only Admin can delete an order that has shipped quantity. */
+  isAdmin: boolean;
   customers: OrderCustomer[];
   addresses: OrderAddress[];
   shipmentMethods: OrderShipmentMethod[];
@@ -197,6 +205,8 @@ export function CustomerOrdersTable({
       <OrderDetailsPanel
         order={selected}
         mayApprove={mayApprove}
+        canWrite={canWrite}
+        isAdmin={isAdmin}
         pickAll={pickAll}
         onOpenPickList={onOpenPickList}
         lines={selected ? lines.filter((line) => line.customer_order_id === selected.id) : []}
@@ -225,7 +235,7 @@ export function CustomerOrdersTable({
           });
         }}
       />
-      {editing && selected ? (
+      {editing && selected && selected.status !== "canceled" ? (
         <OrderHeaderCard
           key={selected.id}
           title={`Order No ${selected.order_no}`}
@@ -262,6 +272,8 @@ function SelectionBridge({ onSelect }: { onSelect: (id: string | null) => void }
 function OrderDetailsPanel({
   order,
   mayApprove,
+  canWrite,
+  isAdmin,
   pickAll,
   lines,
   deleting,
@@ -274,6 +286,8 @@ function OrderDetailsPanel({
 }: {
   order: CustomerOrderRow | null;
   mayApprove: boolean;
+  canWrite: boolean;
+  isAdmin: boolean;
   pickAll: OrderPickAll | null;
   onOpenPickList: ((orderId: string) => void) | null;
   lines: OrderProductLine[];
@@ -297,6 +311,8 @@ function OrderDetailsPanel({
   const approved = isApprovedOrder(order?.status);
   /** An approval is revoked only while no shipment is open for the order. */
   const canRevoke = mayApprove && order?.status === "approved";
+  const canceled = order?.status === "canceled";
+  const canDelete = Boolean(order) && (isAdmin || (order?.shipped_qty ?? 0) === 0);
   /** Open lines of an order that can ship, for Select for picking. */
   const pickable =
     pickAll && order && isShippableOrder(order.status)
@@ -450,17 +466,34 @@ function OrderDetailsPanel({
               {(pickAll && pickable.length) || (onOpenPickList && hasPicks) ? (
                 <span className="mx-0.5 h-6 w-px shrink-0 bg-stone-300" aria-hidden />
               ) : null}
-              <div className="[&>div]:flex-nowrap">
-                <RowButtons
-                  editing={false}
-                  dirty={false}
-                  deleting={deleting}
-                  onEdit={onEdit}
-                  onSave={() => {}}
-                  onCancel={() => {}}
-                  onDelete={onDelete}
-                />
-              </div>
+              {canWrite && canceled ? (
+                canDelete ? (
+                  <div className="inline-flex items-center gap-2 rounded-md border border-stone-300 bg-stone-50 px-2 py-1">
+                    <span className="relative">
+                      <button
+                        type="button"
+                        className="text-xs text-red-700 underline"
+                        onClick={onDelete}
+                      >
+                        Delete
+                      </button>
+                      {deleting ? <WorkingBeside /> : null}
+                    </span>
+                  </div>
+                ) : null
+              ) : canWrite ? (
+                <div className="[&>div]:flex-nowrap">
+                  <RowButtons
+                    editing={false}
+                    dirty={false}
+                    deleting={deleting}
+                    onEdit={onEdit}
+                    onSave={() => {}}
+                    onCancel={() => {}}
+                    onDelete={canDelete ? onDelete : undefined}
+                  />
+                </div>
+              ) : null}
             </div>
           </div>
           {deleteError ? (

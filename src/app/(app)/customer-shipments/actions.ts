@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { enforceDuty, requireRoles } from "@/lib/auth";
+import { canShipCustomerShipment, dutyAllows, enforceDuty, requireRoles } from "@/lib/auth";
 import { isOpenShipment, SHIPMENT_OPEN_STATUS } from "@/lib/customer-shipment";
 import { PRODUCT_TYPE, productTypeLabel } from "@/lib/product-type";
 
@@ -16,14 +16,49 @@ async function writer() {
   return createClient();
 }
 
-function fail(shipmentId: string, message: string): never {
-  redirect(`/customer-shipments/${shipmentId}?error=${encodeURIComponent(message)}`);
+const SHIP_ACCOUNTING_ONLY = "Only Accounting can ship a shipment.";
+
+/** Admin, or warehouse with Accounting at Edit and the Accounting title. */
+async function shipWriter() {
+  const profile = await requireRoles(["admin", "warehouse"]);
+  if (!(await canShipCustomerShipment(profile))) return SHIP_ACCOUNTING_ONLY;
+  return createClient();
+}
+
+/** Charges stay with Shipping while the shipment is open. After Shipped, only Accounting. */
+async function chargeWriter(shipmentId: string): Promise<Db | string> {
+  const profile = await requireRoles(["admin", "warehouse"]);
+  const shippingEdit = dutyAllows(profile, "shipping", "edit");
+  const accountingWrite = await canShipCustomerShipment(profile);
+  if (!shippingEdit && !accountingWrite) return "This login can only view.";
+  const supabase = await createClient();
+  const { data: shipment } = await supabase
+    .from("customer_shipments")
+    .select("status")
+    .eq("id", shipmentId)
+    .maybeSingle();
+  if (!shipment) return "That shipment is no longer here.";
+  if (shipment.status === "canceled") return "A canceled shipment cannot be changed.";
+  if (shipment.status === "shipped" && !accountingWrite) {
+    return "Only Accounting can change charges on a shipped shipment.";
+  }
+  return supabase;
+}
+
+function shipmentBase(returnTo: string | null) {
+  return returnTo === "/accounting-shipments" ? "/accounting-shipments" : "/customer-shipments";
+}
+
+function fail(shipmentId: string, message: string, returnTo: string | null = null): never {
+  redirect(`${shipmentBase(returnTo)}/${shipmentId}?error=${encodeURIComponent(message)}`);
 }
 
 /** A shipment change can move an order to or from picking, so the order pages reload too. */
 function refresh(shipmentId: string) {
   revalidatePath(`/customer-shipments/${shipmentId}`);
   revalidatePath("/customer-shipments");
+  revalidatePath(`/accounting-shipments/${shipmentId}`);
+  revalidatePath("/accounting-shipments");
   revalidatePath("/customer-orders");
   revalidatePath("/orders");
 }
@@ -219,6 +254,24 @@ async function cellsSaved(supabase: Db, shipmentId: string, lineId: string, form
 }
 
 async function lineRemoved(supabase: Db, shipmentId: string, lineId: string) {
+  const { data: shipment } = await supabase
+    .from("customer_shipments")
+    .select("status")
+    .eq("id", shipmentId)
+    .maybeSingle();
+  const { data: line } = await supabase
+    .from("customer_shipment_products")
+    .select("id, products ( type )")
+    .eq("id", lineId)
+    .eq("customer_shipment_id", shipmentId)
+    .maybeSingle();
+  const type = one<{ type: number }>(line?.products)?.type;
+  if (!line || type == null) return "That product is no longer on this shipment.";
+  if (type === PRODUCT_TYPE.merchandise) {
+    if (shipment?.status === "shipped") return "Merchandise cannot be taken off a shipped shipment.";
+    const profile = await requireRoles(["admin", "warehouse"]);
+    if (!dutyAllows(profile, "shipping", "edit")) return "Merchandise stays with Shipping.";
+  }
   const { error } = await supabase
     .from("customer_shipment_products")
     .delete()
@@ -362,7 +415,9 @@ export async function addOrderToShipment(
 
 /** Freight or a surcharge that is not on an order. */
 export async function addChargeToShipment(shipmentId: string, productId: string): Promise<string | null> {
-  const message = await chargeOnto(await writer(), shipmentId, productId);
+  const supabase = await chargeWriter(shipmentId);
+  if (typeof supabase === "string") return supabase;
+  const message = await chargeOnto(supabase, shipmentId, productId);
   if (!message) refresh(shipmentId);
   return message;
 }
@@ -384,13 +439,17 @@ export async function saveShipmentLineCharge(
   qty: number,
   rate?: number | null,
 ): Promise<string | null> {
-  const message = await chargeSaved(await writer(), shipmentId, lineId, price, qty, rate);
+  const supabase = await chargeWriter(shipmentId);
+  if (typeof supabase === "string") return supabase;
+  const message = await chargeSaved(supabase, shipmentId, lineId, price, qty, rate);
   if (!message) refresh(shipmentId);
   return message;
 }
 
 export async function removeShipmentLineById(shipmentId: string, lineId: string): Promise<string | null> {
-  const message = await lineRemoved(await writer(), shipmentId, lineId);
+  const supabase = await chargeWriter(shipmentId);
+  if (typeof supabase === "string") return supabase;
+  const message = await lineRemoved(supabase, shipmentId, lineId);
   if (!message) refresh(shipmentId);
   return message;
 }
@@ -434,8 +493,51 @@ export async function saveShipmentHeader(shipmentId: string, formData: FormData)
 }
 
 /**
+ * Accounting: terms, shipping method, and sales rep while the shipment is open;
+ * tracking number and Sage invoice number until it is canceled.
+ * The orders on the shipment stay as they were.
+ */
+export async function saveAccountingShipment(
+  shipmentId: string,
+  formData: FormData,
+): Promise<string | null> {
+  const supabase = await shipWriter();
+  if (typeof supabase === "string") return supabase;
+  const { data: shipment } = await supabase
+    .from("customer_shipments")
+    .select("status")
+    .eq("id", shipmentId)
+    .maybeSingle();
+  if (!shipment) return "That shipment is no longer here.";
+  if (shipment.status === "canceled") return "A canceled shipment cannot be changed.";
+  const patch: Record<string, unknown> = {
+    tracking_no: blank(formData.get("tracking_no")),
+    sage_invoice_no: blank(formData.get("sage_invoice_no")),
+  };
+  if (isOpenShipment(shipment.status)) {
+    patch.terms = blank(formData.get("terms"));
+    patch.sales_rep_id = blank(formData.get("sales_rep_id"));
+    const methodId = blank(formData.get("shipment_method_id"));
+    if (!methodId) return "Pick a shipping method.";
+    const { data: method } = await supabase
+      .from("shipment_methods")
+      .select("id, shipper, method")
+      .eq("id", methodId)
+      .maybeSingle();
+    if (!method) return "Pick a shipping method.";
+    patch.shipment_method_id = method.id;
+    patch.shipping_method = method.shipper ? `${method.shipper} · ${method.method}` : method.method;
+  }
+  const { error } = await supabase.from("customer_shipments").update(patch).eq("id", shipmentId);
+  if (error) return error.message;
+  refresh(shipmentId);
+  return null;
+}
+
+/**
  * Deletes a shipment that has not shipped, with its lines. Nothing was taken off inventory
  * or added to shipped, so the orders are left as they were.
+ * A shipped shipment is deleted only by Admin, through Purge.
  */
 export async function deleteShipment(shipmentId: string): Promise<string | null> {
   const supabase = await writer();
@@ -457,9 +559,27 @@ export async function deleteShipment(shipmentId: string): Promise<string | null>
   return null;
 }
 
+/**
+ * Admin only. Deletes the shipment and its lines, then each order on it that is on
+ * no other shipment. Inventory stays as it is.
+ */
+export async function purgeShipment(shipmentId: string): Promise<string | null> {
+  const profile = await requireRoles(["admin", "warehouse"]);
+  if (profile.role !== "admin") return "Only Admin can purge a shipment.";
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("purge_customer_shipment", {
+    p_shipment_id: shipmentId,
+  });
+  if (error) return error.message;
+  refresh(shipmentId);
+  return null;
+}
+
 /** Takes the stock off inventory, adds to shipped on the orders, and locks the shipment. */
 export async function shipShipmentOn(shipmentId: string, dateShipped: string): Promise<string | null> {
-  const message = await shipped(await writer(), shipmentId, dateShipped.trim() || null);
+  const supabase = await shipWriter();
+  if (typeof supabase === "string") return supabase;
+  const message = await shipped(supabase, shipmentId, dateShipped.trim() || null);
   if (!message) refreshShipped(shipmentId);
   return message;
 }
@@ -474,14 +594,16 @@ export async function addShipmentOrder(shipmentId: string, formData: FormData) {
 }
 
 export async function addShipmentCharge(shipmentId: string, formData: FormData) {
-  const supabase = await writer();
+  const supabase = await chargeWriter(shipmentId);
+  if (typeof supabase === "string") fail(shipmentId, supabase);
   const message = await chargeOnto(supabase, shipmentId, String(formData.get("product_id") || ""));
   if (message) fail(shipmentId, message);
   refresh(shipmentId);
 }
 
 export async function saveShipmentCharge(shipmentId: string, lineId: string, formData: FormData) {
-  const supabase = await writer();
+  const supabase = await chargeWriter(shipmentId);
+  if (typeof supabase === "string") fail(shipmentId, supabase);
   const message = await chargeSaved(
     supabase,
     shipmentId,
@@ -501,7 +623,8 @@ export async function saveShipmentCells(shipmentId: string, lineId: string, form
 }
 
 export async function removeShipmentLine(shipmentId: string, lineId: string) {
-  const supabase = await writer();
+  const supabase = await chargeWriter(shipmentId);
+  if (typeof supabase === "string") fail(shipmentId, supabase);
   const message = await lineRemoved(supabase, shipmentId, lineId);
   if (message) fail(shipmentId, message);
   refresh(shipmentId);
@@ -547,9 +670,11 @@ export async function setShipmentStatus(shipmentId: string, formData: FormData) 
 }
 
 export async function shipShipment(shipmentId: string, formData: FormData) {
-  const supabase = await writer();
+  const returnTo = blank(formData.get("return_to"));
+  const supabase = await shipWriter();
+  if (typeof supabase === "string") fail(shipmentId, supabase, returnTo);
   const message = await shipped(supabase, shipmentId, blank(formData.get("date_shipped")));
-  if (message) fail(shipmentId, message);
+  if (message) fail(shipmentId, message, returnTo);
   refreshShipped(shipmentId);
 }
 

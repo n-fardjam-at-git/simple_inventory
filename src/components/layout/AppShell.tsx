@@ -3,9 +3,10 @@ import { AppMain } from "@/components/layout/AppMain";
 import { HideOnReport } from "@/components/layout/HideOnReport";
 import { MainNav, type NavEntry, type NavLinkItem } from "@/components/layout/MainNav";
 import { StaffNavProvider } from "@/components/layout/StaffNav";
+import { ListEditMenuGuard } from "@/components/list/ListEditMenuGuard";
 import { SignOutButton } from "@/components/pick/PickListNav";
 
-type NavLink = NavLinkItem & { roles: Role[]; duty?: Duty };
+type NavLink = NavLinkItem & { roles: Role[]; duty?: Duty; accounting?: boolean };
 
 const DASHBOARD: NavLink = {
   href: "/",
@@ -49,6 +50,17 @@ const GROUPS: { label: string; links: NavLink[] }[] = [
         label: "Customer shipments",
         roles: ["admin", "warehouse", "sales_rep"],
         duty: "shipping",
+      },
+    ],
+  },
+  {
+    label: "Accounting",
+    links: [
+      {
+        href: "/accounting-shipments",
+        label: "Accounting shipments",
+        roles: ["admin", "warehouse"],
+        duty: "accounting",
       },
     ],
   },
@@ -101,9 +113,11 @@ function forRole(
   link: NavLink,
   profile: Profile,
   counts: { packing: number; drafts: number },
+  accounting: boolean,
 ): NavLinkItem | null {
   if (!link.roles.includes(profile.role)) return null;
   if (link.duty && profile.role === "warehouse" && !dutyAllows(profile, link.duty)) return null;
+  if (link.accounting && !accounting) return null;
   const badge =
     link.href === "/vendor-advices" && counts.packing > 0
       ? counts.packing
@@ -118,6 +132,7 @@ export function AppShell({
   displayName,
   userId,
   profile,
+  accounting = false,
   submittedPackingLists = 0,
   submittedOrderRequests = 0,
   children,
@@ -127,6 +142,8 @@ export function AppShell({
   /** The login that owns the pick list kept in this browser. */
   userId: string;
   profile: Profile;
+  /** Admin, or warehouse Accounting at View or Edit. */
+  accounting?: boolean;
   submittedPackingLists?: number;
   submittedOrderRequests?: number;
   children: React.ReactNode;
@@ -134,22 +151,23 @@ export function AppShell({
   const role = profile.role;
   const counts = { packing: submittedPackingLists, drafts: submittedOrderRequests };
   const entries: NavEntry[] = [];
-  const dashboard = forRole(DASHBOARD, profile, counts);
+  const dashboard = forRole(DASHBOARD, profile, counts, accounting);
   if (dashboard) entries.push({ kind: "link", item: dashboard });
   for (const group of GROUPS) {
     const items = group.links
-      .map((link) => forRole(link, profile, counts))
+      .map((link) => forRole(link, profile, counts, accounting))
       .filter((item): item is NavLinkItem => item != null);
     if (items.length > 0) entries.push({ kind: "group", label: group.label, items });
   }
   for (const link of TOP) {
-    const item = forRole(link, profile, counts);
+    const item = forRole(link, profile, counts, accounting);
     if (item) entries.push({ kind: "link", item });
   }
 
   return (
     <div className="grid min-h-dvh grid-rows-[auto_1fr] bg-stone-50 text-stone-900">
       <HideOnReport>
+        <ListEditMenuGuard />
         <header className="shrink-0 border-b border-stone-200 bg-white print:hidden">
           <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
             <div>

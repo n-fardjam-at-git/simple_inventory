@@ -129,6 +129,8 @@ export function CustomerOrdersWorkspace({
   openOrderId,
   openProductId,
   mayApprove,
+  canWrite,
+  isAdmin,
   customers,
   addresses,
   shipmentMethods,
@@ -148,6 +150,10 @@ export function CustomerOrdersWorkspace({
   openProductId: string | null;
   /** Admin and warehouse. They also pick and ship. */
   mayApprove: boolean;
+  /** Admin, warehouse with Sales at Edit, and the sales rep. View only reads. */
+  canWrite: boolean;
+  /** Only Admin can delete an order that has shipped quantity. */
+  isAdmin: boolean;
   customers: Customer[];
   addresses: Address[];
   shipmentMethods: ShipmentMethod[];
@@ -342,6 +348,7 @@ export function CustomerOrdersWorkspace({
             </div>
           }
         />
+        {canWrite ? (
         <NewOrderForm
           customers={customers}
           addresses={addresses}
@@ -350,9 +357,12 @@ export function CustomerOrdersWorkspace({
           seasons={seasons}
           terms={terms}
         />
+        ) : null}
         <CustomerOrdersTable
           rows={filtered}
           mayApprove={mayApprove}
+          canWrite={canWrite}
+          isAdmin={isAdmin}
           customers={customers}
           addresses={addresses}
           shipmentMethods={shipmentMethods}
@@ -390,6 +400,7 @@ export function CustomerOrdersWorkspace({
         setItems={setItems}
         catalog={catalog}
         charges={charges}
+        readOnly={!canWrite || order?.status === "canceled"}
       />
       {pickingOpen && pickingOrderId ? (
         <StartPickingCard

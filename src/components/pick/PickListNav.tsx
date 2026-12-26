@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { leaveOpenListEdits, listEditOpen } from "@/components/list/ListTable";
 import { loadPickBranches } from "@/app/(app)/pick-list/actions";
 import { countPickBranches, pickedOrderIds } from "@/lib/pick-list";
 import { clearPickStorage, usePickList } from "./usePickList";
@@ -37,11 +38,24 @@ export function PickListCount({ userId }: { userId: string }) {
 
 /** Sign out. The pick list lasts until then. */
 export function SignOutButton() {
+  const leaving = useRef(false);
   return (
     <button
       className="rounded border border-stone-300 px-2 py-1 hover:bg-stone-100"
       type="submit"
-      onClick={() => clearPickStorage()}
+      onClick={(event) => {
+        if (leaving.current || !listEditOpen()) {
+          clearPickStorage();
+          return;
+        }
+        event.preventDefault();
+        const form = event.currentTarget.form;
+        leaveOpenListEdits(() => {
+          leaving.current = true;
+          clearPickStorage();
+          form?.requestSubmit();
+        });
+      }}
     >
       Sign out
     </button>

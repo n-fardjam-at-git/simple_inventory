@@ -24,7 +24,49 @@ type LeavePrompt = {
   nextSelect: string | null;
   nextEdit: string | null;
   after?: () => void;
+  /** A clean edit still asks before the main menu cancels it. */
+  confirmClean?: boolean;
 };
+
+type ListEditGuard = {
+  editing: () => boolean;
+  tryLeave: (after: () => void) => void;
+};
+
+/** Shared across Turbopack chunks and Fast Refresh, which can duplicate this module. */
+function listEditGuards() {
+  const root = globalThis as typeof globalThis & {
+    __simpleInventoryListEditGuards?: Set<ListEditGuard>;
+  };
+  if (!root.__simpleInventoryListEditGuards) {
+    root.__simpleInventoryListEditGuards = new Set();
+  }
+  return root.__simpleInventoryListEditGuards;
+}
+
+/** True while any Fit List on the page has a row in edit. */
+export function listEditOpen() {
+  return [...listEditGuards()].some((guard) => guard.editing());
+}
+
+/** Marks the document so the main menu can look inactive while a row is in edit. */
+export function syncListEditingFlag() {
+  if (typeof document === "undefined") return;
+  document.documentElement.toggleAttribute("data-list-editing", listEditOpen());
+}
+
+/** Leave every open row edit, confirming first, then run `after`. */
+export function leaveOpenListEdits(after: () => void) {
+  const open = [...listEditGuards()].filter((guard) => guard.editing());
+  function next(index: number) {
+    if (index >= open.length) {
+      after();
+      return;
+    }
+    open[index].tryLeave(() => next(index + 1));
+  }
+  next(0);
+}
 
 const ListCtx = createContext<{
   selectedId: string | null;
@@ -62,6 +104,8 @@ export function ListTable({
   const [leave, setLeave] = useState<LeavePrompt | null>(null);
   const apis = useRef(new Map<string, RefObject<RowApi>>());
   const rootRef = useRef<HTMLDivElement>(null);
+  const editingIdRef = useRef(editingId);
+  editingIdRef.current = editingId;
 
   const register = useCallback((id: string, api: RefObject<RowApi>) => {
     apis.current.set(id, api);
@@ -71,9 +115,11 @@ export function ListTable({
   }, []);
 
   const applyLeave = useCallback((nextSelect: string | null, nextEdit: string | null) => {
+    editingIdRef.current = nextEdit;
     setEditingId(nextEdit);
     setSelectedId(nextSelect);
     setLeave(null);
+    syncListEditingFlag();
   }, []);
 
   const requestSelect = useCallback(
@@ -97,8 +143,10 @@ export function ListTable({
     (id: string) => {
       if (editingId === id) return;
       if (!editingId) {
+        editingIdRef.current = id;
         setEditingId(id);
         setSelectedId(id);
+        syncListEditingFlag();
         return;
       }
       const api = apis.current.get(editingId)?.current;
@@ -115,32 +163,66 @@ export function ListTable({
   const requestCancel = useCallback(
     (id: string) => {
       apis.current.get(id)?.current?.revert();
-      setEditingId((cur) => (cur === id ? null : cur));
+      setEditingId((cur) => {
+        const next = cur === id ? null : cur;
+        editingIdRef.current = next;
+        return next;
+      });
+      queueMicrotask(syncListEditingFlag);
     },
     [],
   );
 
   const finishEdit = useCallback((id: string) => {
-    setEditingId((cur) => (cur === id ? null : cur));
+    setEditingId((cur) => {
+      const next = cur === id ? null : cur;
+      editingIdRef.current = next;
+      return next;
+    });
+    queueMicrotask(syncListEditingFlag);
   }, []);
 
   const tryLeave = useCallback(
-    (after: () => void) => {
-      if (!editingId) {
+    (after: () => void, confirmClean = false) => {
+      const current = editingIdRef.current;
+      if (!current) {
         after();
         return;
       }
-      const api = apis.current.get(editingId)?.current;
+      const api = apis.current.get(current)?.current;
       if (!api?.dirty) {
+        if (confirmClean) {
+          setLeave({ nextSelect: null, nextEdit: null, after, confirmClean: true });
+          return;
+        }
         api?.revert();
+        editingIdRef.current = null;
         setEditingId(null);
+        syncListEditingFlag();
         after();
         return;
       }
       setLeave({ nextSelect: null, nextEdit: null, after });
     },
-    [editingId],
+    [],
   );
+
+  useEffect(() => {
+    const guard: ListEditGuard = {
+      editing: () => editingIdRef.current != null,
+      tryLeave: (after) => tryLeave(after, true),
+    };
+    listEditGuards().add(guard);
+    syncListEditingFlag();
+    return () => {
+      listEditGuards().delete(guard);
+      syncListEditingFlag();
+    };
+  }, [tryLeave]);
+
+  useEffect(() => {
+    syncListEditingFlag();
+  }, [editingId]);
 
   async function onPromptSave() {
     if (!leave || !editingId) return;
@@ -193,22 +275,44 @@ export function ListTable({
       {leave ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="max-w-sm rounded-lg bg-white p-4 shadow-lg">
-            <p className="mb-4 text-sm">This row has unsaved changes.</p>
+            <p className="mb-4 text-sm">
+              {leave.confirmClean ? "Cancel editing this row?" : "This row has unsaved changes."}
+            </p>
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className="rounded border border-stone-300 px-3 py-1.5 text-sm"
-                onClick={onPromptDiscard}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="rounded bg-stone-900 px-3 py-1.5 text-sm text-white"
-                onClick={() => void onPromptSave()}
-              >
-                Save
-              </button>
+              {leave.confirmClean ? (
+                <button
+                  type="button"
+                  className="rounded border border-stone-300 px-3 py-1.5 text-sm"
+                  onClick={() => setLeave(null)}
+                >
+                  Stay
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="rounded border border-stone-300 px-3 py-1.5 text-sm"
+                  onClick={onPromptDiscard}
+                >
+                  Cancel
+                </button>
+              )}
+              {leave.confirmClean ? (
+                <button
+                  type="button"
+                  className="rounded bg-stone-900 px-3 py-1.5 text-sm text-white"
+                  onClick={onPromptDiscard}
+                >
+                  Cancel edit
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="rounded bg-stone-900 px-3 py-1.5 text-sm text-white"
+                  onClick={() => void onPromptSave()}
+                >
+                  Save
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -241,12 +345,14 @@ export function SelectableRow({
   id,
   dimmed,
   keepSelected = false,
+  className = "",
   children,
 }: {
   id: string;
   dimmed?: boolean;
   /** A click on this already selected row does not deselect it (a window is open for it). */
   keepSelected?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   const { selectedId, editingId, requestSelect } = useList();
@@ -262,7 +368,7 @@ export function SelectableRow({
   }
   return (
     <tr
-      className={`${selectedId === id ? "is-selected" : ""} ${dimmed ? "text-stone-400" : ""}`}
+      className={`${selectedId === id ? "is-selected" : ""} ${dimmed ? "text-stone-400" : ""} ${className}`}
       onClick={onClick}
     >
       {children}

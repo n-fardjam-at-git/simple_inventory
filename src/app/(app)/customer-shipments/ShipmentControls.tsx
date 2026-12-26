@@ -41,7 +41,13 @@ export function StatusForm({ shipmentId, status }: { shipmentId: string; status:
 }
 
 /** Ship is one step and is not undone, so it asks first. */
-export function ShipForm({ shipmentId }: { shipmentId: string }) {
+export function ShipForm({
+  shipmentId,
+  returnTo,
+}: {
+  shipmentId: string;
+  returnTo?: string;
+}) {
   const [date, setDate] = useState("");
   useEffect(() => setDate(todayIso()), []);
 
@@ -66,6 +72,7 @@ export function ShipForm({ shipmentId }: { shipmentId: string }) {
           onChange={(event) => setDate(event.target.value)}
         />
       </label>
+      {returnTo ? <input type="hidden" name="return_to" value={returnTo} /> : null}
       <Btn type="submit">Ship</Btn>
     </form>
   );

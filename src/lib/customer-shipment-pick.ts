@@ -200,7 +200,7 @@ export async function loadShipmentPick(shipmentId: string): Promise<ShipmentPick
 
   const pickerId = shipment.picker_id as string | null;
   const { data: picker } = pickerId
-    ? await supabase.from("profiles").select("display_name, staff_titles ( name )").eq("id", pickerId).maybeSingle()
+    ? await supabase.from("profiles").select("display_name, profile_titles ( staff_titles ( name ) )").eq("id", pickerId).maybeSingle()
     : { data: null };
 
   return {
@@ -208,7 +208,7 @@ export async function loadShipmentPick(shipmentId: string): Promise<ShipmentPick
     company: await getCompanyName(),
     customer: one<{ company_name: string }>(shipment.customers)?.company_name ?? "",
     picker: picker?.display_name?.trim()
-      ? withTitle(picker.display_name.trim(), titleFrom(picker.staff_titles))
+      ? withTitle(picker.display_name.trim(), titleFrom(picker.profile_titles))
       : null,
     priority: one<{ name: string }>(shipment.shipment_priorities)?.name?.trim() || null,
     ship_to: addressLines(shipment as Record<string, unknown>, "ship"),

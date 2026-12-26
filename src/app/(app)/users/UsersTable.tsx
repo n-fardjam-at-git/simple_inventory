@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { DismissNote } from "@/components/DismissNote";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { SelectableRow, RowButtons, useList, useListRow } from "@/components/list/ListTable";
 import { FitList } from "@/components/list/FitList";
-import { ComboBox } from "@/components/ComboBox";
-import { deleteLogin, updateProfile } from "./actions";
-import type { Access, Role } from "@/lib/auth";
+import { Btn } from "@/components/ui";
+import { createLogin, deleteLogin, updateProfile } from "./actions";
+import { blankUser, UserCard, valuesFromRow, type TitleChoice, type UserCardValues } from "./UserCard";
+import type { Access, Role } from "@/lib/staff-duty";
 
-const DUTIES = ["stock", "sales", "shipping", "production"] as const;
 const DASHBOARD: { id: "off" | "view"; label: string }[] = [
   { id: "off", label: "Off" },
   { id: "view", label: "View" },
@@ -33,8 +34,9 @@ export type UserRow = {
   display_name: string;
   email: string;
   role: string;
-  title_id: string | null;
+  title_ids: string[];
   title: string | null;
+  titleHint: string | null;
   vendor_id: string | null;
   customer_id: string | null;
   vendor_name: string | null;
@@ -43,6 +45,7 @@ export type UserRow = {
   stock: Access;
   sales: Access;
   shipping: Access;
+  accounting: Access;
   production: Access;
 };
 
@@ -66,6 +69,30 @@ const TAB_LABEL: Record<UserTab, string> = {
   vendor: "Vendor",
 };
 
+function partyLabel(row: UserRow) {
+  if (row.role === "vendor") return row.vendor_name ?? "—";
+  if (row.role === "customer") return row.customer_name ?? "—";
+  return "—";
+}
+
+function loginForm(values: UserCardValues) {
+  const formData = new FormData();
+  formData.set("display_name", values.display_name);
+  formData.set("email", values.email);
+  formData.set("password", values.password);
+  formData.set("role", values.role);
+  for (const id of values.title_ids) formData.append("title_id", id);
+  formData.set("vendor_id", values.vendor_id);
+  formData.set("customer_id", values.customer_id);
+  formData.set("dashboard", values.dashboard);
+  formData.set("stock", values.stock);
+  formData.set("sales", values.sales);
+  formData.set("shipping", values.shipping);
+  formData.set("accounting", values.accounting);
+  formData.set("production", values.production);
+  return formData;
+}
+
 export function UsersTable({
   rows,
   tab,
@@ -77,17 +104,27 @@ export function UsersTable({
   rows: UserRow[];
   tab: UserTab;
   meId: string;
-  titles: { id: string; name: string }[];
+  titles: TitleChoice[];
   vendors: { id: string; name: string }[];
   customers: { id: string; name: string }[];
 }) {
+  const router = useRouter();
   const shown = tab === "all" ? rows : rows.filter((row) => row.role === tab);
   const showRole = tab === "all";
   const showTitle = tab === "all" || tab === "warehouse";
   const showDuties = tab === "all" || tab === "warehouse";
   const party = tab === "all" ? "party" : tab === "customer" ? "customer" : tab === "vendor" ? "vendor" : null;
+  const fixedRole = tab === "all" ? null : tab;
+  const [adding, setAdding] = useState(false);
+  const openAddRef = useRef<() => void>(() => {});
+
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className="relative flex min-h-0 flex-1 flex-col gap-3">
+      <div className="shrink-0">
+        <Btn type="button" onClick={() => openAddRef.current()}>
+          Add
+        </Btn>
+      </div>
       <nav className="z-10 flex shrink-0 flex-wrap items-end gap-0.5 px-2" aria-label="Login type">
         {USER_TABS.map((choice) => {
           const on = choice.id === tab;
@@ -108,7 +145,7 @@ export function UsersTable({
         })}
       </nav>
       {shown.length === 0 ? (
-        <p className="pointer-events-none absolute left-6 top-14 z-10 text-sm text-stone-500">
+        <p className="pointer-events-none absolute left-6 top-24 z-10 text-sm text-stone-500">
           {tab === "all" ? "No logins." : `No ${TAB_LABEL[tab].toLowerCase()} logins.`}
         </p>
       ) : null}
@@ -119,17 +156,22 @@ export function UsersTable({
         squareTopLeft={tab === "all"}
         thead={
           <thead>
+            <AddBridge
+              onOpen={() => setAdding(true)}
+              openRef={openAddRef}
+            />
             <tr className="text-stone-500">
               <th className="py-1">Name</th>
               <th>Email</th>
               {showRole ? <th>Role</th> : null}
-              {showTitle ? <th>Title</th> : null}
+              {showTitle ? <th>Titles</th> : null}
               {showDuties ? (
                 <>
                   <th>Dashboard</th>
                   <th>Stock</th>
                   <th>Sales</th>
                   <th>Shipping</th>
+                  <th>Accounting</th>
                   <th>Production</th>
                 </>
               ) : null}
@@ -141,70 +183,64 @@ export function UsersTable({
           </thead>
         }
         renderRow={(r) => (
-          <UserEditRow
+          <UserRowView
             row={r}
             meId={meId}
             showRole={showRole}
             showTitle={showTitle}
             showDuties={showDuties}
             party={party}
+            fixedRole={fixedRole}
             titles={titles}
             vendors={vendors}
             customers={customers}
           />
         )}
       />
+      {adding ? (
+        <UserCard
+          title="New login"
+          initial={blankUser(fixedRole ?? "warehouse")}
+          adding
+          fixedRole={fixedRole}
+          titles={titles}
+          vendors={vendors}
+          customers={customers}
+          onDirtyChange={() => {}}
+          onCancel={() => setAdding(false)}
+          onSubmit={async (values) => {
+            const message = await createLogin(loginForm(values));
+            if (message) return message;
+            setAdding(false);
+            router.refresh();
+            return null;
+          }}
+        />
+      ) : null}
     </div>
   );
 }
 
-function RoleSelect({
-  role,
-  onChange,
-  clearVendor,
-  clearCustomer,
-  block = false,
+function AddBridge({
+  onOpen,
+  openRef,
 }: {
-  role: string;
-  onChange: (role: string) => void;
-  clearVendor: () => void;
-  clearCustomer: () => void;
-  block?: boolean;
+  onOpen: () => void;
+  openRef: { current: () => void };
 }) {
-  return (
-    <select
-      className={`${block ? "mb-1 block" : ""} rounded border px-1 py-0.5`}
-      value={role}
-      aria-label="Role"
-      onChange={(e) => {
-        const next = e.target.value;
-        onChange(next);
-        if (next !== "vendor") clearVendor();
-        if (next !== "customer") clearCustomer();
-      }}
-    >
-      {ROLES.map((choice) => (
-        <option key={choice.id} value={choice.id}>
-          {choice.label}
-        </option>
-      ))}
-    </select>
-  );
+  const list = useList();
+  openRef.current = () => list.tryLeave(onOpen);
+  return null;
 }
 
-function partyLabel(row: UserRow) {
-  if (row.role === "vendor") return row.vendor_name ?? "—";
-  if (row.role === "customer") return row.customer_name ?? "—";
-  return "—";
-}
-
-function UserEditRow({
+function UserRowView({
   row,
   meId,
   showRole,
   showTitle,
   showDuties,
   party,
+  fixedRole,
   titles,
   vendors,
   customers,
@@ -215,298 +251,116 @@ function UserEditRow({
   showTitle: boolean;
   showDuties: boolean;
   party: "party" | "customer" | "vendor" | null;
-  titles: { id: string; name: string }[];
+  fixedRole: Role | null;
+  titles: TitleChoice[];
   vendors: { id: string; name: string }[];
   customers: { id: string; name: string }[];
 }) {
-  const [name, setName] = useState(row.display_name);
-  const [email, setEmail] = useState(row.email);
-  const [password, setPassword] = useState("");
-  const [role, setRole] = useState(row.role);
-  const [titleId, setTitleId] = useState(row.title_id ?? "");
-  const [vendorId, setVendorId] = useState(row.vendor_id ?? "");
-  const [customerId, setCustomerId] = useState(row.customer_id ?? "");
-  const [dashboard, setDashboard] = useState<"off" | "view">(row.dashboard);
-  const [stock, setStock] = useState<Access>(row.stock);
-  const [sales, setSales] = useState<Access>(row.sales);
-  const [shipping, setShipping] = useState<Access>(row.shipping);
-  const [production, setProduction] = useState<Access>(row.production);
-  const duties: Record<(typeof DUTIES)[number], Access> = { stock, sales, shipping, production };
-  const setDuty = {
-    stock: setStock,
-    sales: setSales,
-    shipping: setShipping,
-    production: setProduction,
-  };
+  const router = useRouter();
+  const persistRef = useRef<() => Promise<boolean>>(async () => false);
+  const [popupDirty, setPopupDirty] = useState(false);
   const [, start] = useTransition();
-  const [job, setJob] = useState<null | "save" | "delete">(null);
+  const [deleting, setDeleting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const list = useList();
 
-  const dirty =
-    name !== row.display_name ||
-    email !== row.email ||
-    password !== "" ||
-    role !== row.role ||
-    titleId !== (row.title_id ?? "") ||
-    vendorId !== (row.vendor_id ?? "") ||
-    customerId !== (row.customer_id ?? "") ||
-    dashboard !== row.dashboard ||
-    stock !== row.stock ||
-    sales !== row.sales ||
-    shipping !== row.shipping ||
-    production !== row.production;
-
-  function persist() {
-    return new Promise<boolean>((resolve) => {
-      setJob("save");
-      start(async () => {
-        try {
-          const message = await updateProfile(row.id, {
-            display_name: name,
-            email,
-            previous_email: row.email,
-            password,
-            role,
-            title_id: titleId,
-            vendor_id: vendorId,
-            customer_id: customerId,
-            dashboard,
-            stock,
-            sales,
-            shipping,
-            production,
-          });
-          if (message) {
-            setErr(message);
-            resolve(false);
-          } else {
-            setErr(null);
-            setPassword("");
-            list.finishEdit(row.id);
-            resolve(true);
-          }
-        } finally {
-          setJob(null);
-        }
-      });
-    });
-  }
-
-  const { editing, requestEdit, requestCancel } = useListRow(row.id, {
-    dirty,
-    revert: () => {
-      setName(row.display_name);
-      setEmail(row.email);
-      setPassword("");
-      setRole(row.role);
-      setTitleId(row.title_id ?? "");
-      setVendorId(row.vendor_id ?? "");
-      setCustomerId(row.customer_id ?? "");
-      setDashboard(row.dashboard);
-      setStock(row.stock);
-      setSales(row.sales);
-      setShipping(row.shipping);
-      setProduction(row.production);
-      setErr(null);
-    },
-    save: persist,
+  const { editing, requestEdit, requestCancel, finishEdit } = useListRow(row.id, {
+    dirty: popupDirty,
+    revert: () => setPopupDirty(false),
+    save: () => persistRef.current(),
   });
 
   return (
     <SelectableRow id={row.id}>
-      <td className="py-1.5">
-        {editing ? (
-          <input
-            className="rounded border px-1 py-0.5"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            aria-label="Name"
-          />
-        ) : (
-          row.display_name
-        )}
-      </td>
-      <td>
-        {editing ? (
-          <input
-            type="email"
-            className="rounded border px-1 py-0.5"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            aria-label="Email"
-            autoComplete="off"
-          />
-        ) : (
-          row.email || "—"
-        )}
-      </td>
-      {showRole ? (
-        <td>
-          {editing ? (
-            <RoleSelect role={role} onChange={setRole} clearVendor={() => setVendorId("")} clearCustomer={() => setCustomerId("")} />
-          ) : (
-            ROLES.find((r) => r.id === row.role)?.label ?? row.role
-          )}
-        </td>
-      ) : null}
+      <td className="py-1.5">{row.display_name}</td>
+      <td>{row.email || "—"}</td>
+      {showRole ? <td>{ROLES.find((r) => r.id === row.role)?.label ?? row.role}</td> : null}
       {showTitle ? (
-      <td>
-        {role === "warehouse" ? (
-          editing ? (
-            <ComboBox
-              allowEmpty
-              aria-label="Title"
-              placeholder="Title"
-              className="w-36 rounded border px-1 py-0.5"
-              value={titleId}
-              onChange={setTitleId}
-              options={titles.map((title) => ({ id: title.id, label: title.name }))}
-            />
-          ) : (
-            row.title || "—"
-          )
-        ) : (
-          "—"
-        )}
-      </td>
+        <td title={row.role === "warehouse" ? row.titleHint || undefined : undefined}>
+          {row.role === "warehouse" ? row.title || "—" : "—"}
+        </td>
       ) : null}
       {showDuties ? (
         <td>
-          {role === "warehouse" ? (
-            editing ? (
-              <select
-                aria-label="Dashboard"
-                className="rounded border px-1 py-0.5"
-                value={dashboard}
-                onChange={(e) => setDashboard(e.target.value === "view" ? "view" : "off")}
-              >
-                {DASHBOARD.map((choice) => (
-                  <option key={choice.id} value={choice.id}>
-                    {choice.label}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              DASHBOARD.find((choice) => choice.id === dashboard)?.label
-            )
-          ) : (
-            "—"
-          )}
+          {row.role === "warehouse"
+            ? (DASHBOARD.find((choice) => choice.id === row.dashboard)?.label ?? "—")
+            : "—"}
         </td>
       ) : null}
       {showDuties
-        ? DUTIES.map((duty) => (
-        <td key={duty}>
-          {role === "warehouse" ? (
-            editing ? (
-              <select
-                aria-label={duty}
-                className="rounded border px-1 py-0.5"
-                value={duties[duty]}
-                onChange={(e) => setDuty[duty](e.target.value as Access)}
-              >
-                {ACCESS.map((choice) => (
-                  <option key={choice.id} value={choice.id}>
-                    {choice.label}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              ACCESS.find((choice) => choice.id === row[duty])?.label
-            )
-          ) : (
-            "—"
-          )}
-        </td>
-      ))
+        ? (["stock", "sales", "shipping", "accounting", "production"] as const).map((duty) => (
+            <td key={duty}>
+              {row.role === "warehouse"
+                ? (ACCESS.find((choice) => choice.id === row[duty])?.label ?? "—")
+                : "—"}
+            </td>
+          ))
         : null}
-      {party ? (
-      <td>
-        {editing && role === "vendor" ? (
-          <ComboBox
-            placeholder="Vendor"
-            value={vendorId}
-            onChange={setVendorId}
-            options={vendors.map((v) => ({ id: v.id, label: v.name }))}
-          />
-        ) : editing && role === "customer" ? (
-          <ComboBox
-            allowEmpty
-            placeholder="Customer"
-            value={customerId}
-            onChange={setCustomerId}
-            options={customers.map((c) => ({ id: c.id, label: c.name }))}
-          />
-        ) : (
-          partyLabel({ ...row, role, vendor_id: vendorId || null, customer_id: customerId || null })
-        )}
-      </td>
-      ) : null}
+      {party ? <td>{partyLabel(row)}</td> : null}
       <td className="py-1">
-        {editing && !showRole ? (
-          <RoleSelect
-            block
-            role={role}
-            onChange={setRole}
-            clearVendor={() => setVendorId("")}
-            clearCustomer={() => setCustomerId("")}
-          />
-        ) : null}
-        {editing && !party && role === "vendor" ? (
-          <ComboBox
-            placeholder="Vendor"
-            value={vendorId}
-            onChange={setVendorId}
-            options={vendors.map((v) => ({ id: v.id, label: v.name }))}
-          />
-        ) : null}
-        {editing && !party && role === "customer" ? (
-          <ComboBox
-            allowEmpty
-            placeholder="Customer"
-            value={customerId}
-            onChange={setCustomerId}
-            options={customers.map((c) => ({ id: c.id, label: c.name }))}
-          />
-        ) : null}
         <RowButtons
-          editing={editing}
-          dirty={dirty}
-          saving={job === "save"}
-          deleting={job === "delete"}
+          editing={false}
+          dirty={false}
+          deleting={deleting}
           onEdit={requestEdit}
-          onSave={() => void persist()}
-          onCancel={requestCancel}
+          onSave={() => {}}
+          onCancel={() => {}}
           onDelete={
             row.id === meId
               ? undefined
               : () => {
-                  if (!confirm(`Delete ${row.display_name}? This login will not be able to sign in.`)) return;
-                  setJob("delete");
+                  if (!confirm(`Delete ${row.display_name}? This login will not be able to sign in.`)) {
+                    return;
+                  }
+                  setDeleting(true);
                   start(async () => {
                     try {
                       const message = await deleteLogin(row.id);
                       if (message) setErr(message);
                     } finally {
-                      setJob(null);
+                      setDeleting(false);
                     }
                   });
                 }
           }
         />
+        {err ? <DismissNote onDismiss={() => setErr(null)}>{err}</DismissNote> : null}
         {editing ? (
-          <input
-            type="password"
-            className="mt-1 w-28 rounded border px-1 py-0.5"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            aria-label="New password"
-            placeholder="New password"
-            autoComplete="new-password"
+          <UserCard
+            title={row.display_name}
+            initial={valuesFromRow(row)}
+            adding={false}
+            fixedRole={fixedRole}
+            titles={titles}
+            vendors={vendors}
+            customers={customers}
+            persistRef={persistRef}
+            onDirtyChange={setPopupDirty}
+            onCancel={requestCancel}
+            onSubmit={async (values) => {
+              const message = await updateProfile(row.id, {
+                display_name: values.display_name,
+                email: values.email,
+                previous_email: row.email,
+                password: values.password,
+                role: values.role,
+                title_ids: values.role === "warehouse" ? values.title_ids : [],
+                vendor_id: values.vendor_id,
+                customer_id: values.customer_id,
+                dashboard: values.dashboard,
+                stock: values.stock,
+                sales: values.sales,
+                shipping: values.shipping,
+                accounting: values.accounting,
+                production: values.production,
+              });
+              if (message) return message;
+              setPopupDirty(false);
+              finishEdit();
+              router.refresh();
+              return null;
+            }}
           />
         ) : null}
-        {err ? <DismissNote onDismiss={() => setErr(null)}>{err}</DismissNote> : null}
       </td>
     </SelectableRow>
   );

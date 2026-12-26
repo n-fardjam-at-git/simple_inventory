@@ -23,6 +23,8 @@ export default async function CustomerOrdersPage({
   const profile = await requireRoles(["admin", "warehouse", "sales_rep"]);
   enforceDuty(profile, "sales");
   const mayShip = dutyAllows(profile, "sales", "edit");
+  const canWrite = profile.role === "sales_rep" || mayShip;
+  const isAdmin = profile.role === "admin";
   const supabase = await createClient();
   const { data: orders } = await supabase
     .from("customer_orders")
@@ -148,11 +150,16 @@ export default async function CustomerOrdersPage({
       .map((line) => `${line.customer_order_id}:${line.product_id}`),
   );
   const leftByOrder = new Map<string, number>();
+  const shippedByOrder = new Map<string, number>();
   for (const cell of cellRows ?? []) {
     const key = `${cell.customer_order_id}:${cell.product_id}`;
     if (!merchandiseLine.has(key)) continue;
     const left = Number(cell.qty ?? 0) - Number(cell.qty_shipped ?? 0);
     leftByOrder.set(cell.customer_order_id, (leftByOrder.get(cell.customer_order_id) ?? 0) + left);
+    shippedByOrder.set(
+      cell.customer_order_id,
+      (shippedByOrder.get(cell.customer_order_id) ?? 0) + Number(cell.qty_shipped ?? 0),
+    );
   }
 
   const rows: CustomerOrderRow[] = (orders ?? []).map((order) => {
@@ -174,6 +181,7 @@ export default async function CustomerOrdersPage({
       start_date: order.start_date,
       cancel_date: order.cancel_date ?? null,
       status: order.status,
+      shipped_qty: shippedByOrder.get(order.id) ?? 0,
       left_to_ship:
         order.status === "complete" || order.status === "canceled"
           ? 0
@@ -333,6 +341,8 @@ export default async function CustomerOrdersPage({
         openOrderId={openOrderId ?? null}
         openProductId={openProductId ?? null}
         mayApprove={mayShip}
+        canWrite={canWrite}
+        isAdmin={isAdmin}
         customers={(customers ?? []).map((customer) => ({
           id: customer.id,
           account_no: customer.account_no,

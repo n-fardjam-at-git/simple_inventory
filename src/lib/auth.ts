@@ -1,11 +1,10 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { titleNames } from "@/lib/staff-name";
+import type { Access, Duty, Role } from "@/lib/staff-duty";
 
-export type Role = "admin" | "warehouse" | "sales_rep" | "customer" | "vendor";
-
-export type Duty = "dashboard" | "stock" | "sales" | "shipping" | "production";
-
-export type Access = "off" | "view" | "edit";
+export type { Access, Duty, Role, TitleArea } from "@/lib/staff-duty";
+export { TITLE_AREAS, titleArea } from "@/lib/staff-duty";
 
 export type Profile = {
   id: string;
@@ -16,6 +15,7 @@ export type Profile = {
   stock: Access;
   sales: Access;
   shipping: Access;
+  accounting: Access;
   production: Access;
 };
 
@@ -33,7 +33,7 @@ export async function getProfile(): Promise<Profile | null> {
   if (!user) return null;
   const { data } = await supabase
     .from("profiles")
-    .select("id, role, display_name, dashboard, stock, sales, shipping, production")
+    .select("id, role, display_name, dashboard, stock, sales, shipping, accounting, production")
     .eq("id", user.id)
     .maybeSingle();
   if (!data) return null;
@@ -45,6 +45,7 @@ export async function getProfile(): Promise<Profile | null> {
     stock: accessLevel(data.stock),
     sales: accessLevel(data.sales),
     shipping: accessLevel(data.shipping),
+    accounting: accessLevel(data.accounting),
     production: accessLevel(data.production),
   };
 }
@@ -68,6 +69,7 @@ export function homePath(profile: Profile) {
     { duty: "stock", href: "/products" },
     { duty: "sales", href: "/customers" },
     { duty: "shipping", href: "/pick-list" },
+    { duty: "accounting", href: "/accounting-shipments" },
     { duty: "production", href: "/cutting-orders" },
   ];
   return areas.find((area) => dutyAllows(profile, area.duty))?.href ?? "/";
@@ -76,6 +78,42 @@ export function homePath(profile: Profile) {
 /** A warehouse login without this duty leaves the page. Admin and other roles stay. */
 export function enforceDuty(profile: Profile, duty: Duty, mode: "view" | "edit" = "view") {
   if (profile.role === "warehouse" && !dutyAllows(profile, duty, mode)) redirect(homePath(profile));
+}
+
+/** Packing list and invoice: Shipping, or Accounting. */
+export function enforceShippingOrAccounting(profile: Profile) {
+  if (profile.role !== "warehouse") return;
+  if (dutyAllows(profile, "shipping") || dutyAllows(profile, "accounting")) return;
+  redirect(homePath(profile));
+}
+
+async function profileHasTitle(profile: Profile, title: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("profile_titles")
+    .select("staff_titles ( name )")
+    .eq("profile_id", profile.id);
+  const want = title.toLocaleLowerCase("en");
+  return titleNames(data).some((name) => name.toLocaleLowerCase("en") === want);
+}
+
+/** Admin, or warehouse with Accounting at Edit and the Accounting title. */
+export async function canShipCustomerShipment(profile: Profile) {
+  if (profile.role === "admin") return true;
+  if (!dutyAllows(profile, "accounting", "edit")) return false;
+  return profileHasTitle(profile, "Accounting");
+}
+
+/** Admin, or warehouse with Accounting at View or Edit. */
+export async function canSeeAccountingShipments(profile: Profile) {
+  if (profile.role === "admin") return true;
+  return profile.role === "warehouse" && dutyAllows(profile, "accounting");
+}
+
+export async function requireAccountingShipments() {
+  const profile = await requireRoles(["admin", "warehouse"]);
+  enforceDuty(profile, "accounting");
+  return profile;
 }
 
 export async function requireUser() {
@@ -110,6 +148,7 @@ export function canSeeNav(role: Role, href: string) {
     "/vendor-shipments",
     "/pick-list",
     "/customer-shipments",
+    "/accounting-shipments",
     "/customer-orders",
     "/customers",
   ];

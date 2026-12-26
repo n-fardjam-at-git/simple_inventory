@@ -3,8 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
-import { NavCount, NavMarks, onNamedTabClick, type NavEntry } from "@/components/layout/MainNav";
+import { usePathname, useRouter } from "next/navigation";
+import { NavCount, NavMarks, onMenuLeaveClick, onNamedTabClick, type NavEntry } from "@/components/layout/MainNav";
 import { useStaffNav } from "@/components/layout/StaffNav";
 import { PickListCount } from "@/components/pick/PickListNav";
 
@@ -13,6 +13,7 @@ const PICTURES: Record<string, string> = {
   Stock: "/landing/stock.jpg",
   Sales: "/landing/orders.png",
   Shipping: "/landing/shipping.jpg",
+  Accounting: "/landing/accounting.jpg",
   Production: "/landing/production.jpg",
   References: "/landing/references.jpg",
   Settings: "/landing/settings.jpg",
@@ -22,6 +23,7 @@ export function DashboardMenu() {
   const { entries, userId } = useStaffNav();
   const groups = entries.filter((entry): entry is Extract<NavEntry, { kind: "group" }> => entry.kind === "group");
   const pathname = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   /** A click closed this card while the pointer was still on it. Cleared on leave. */
@@ -105,11 +107,19 @@ export function DashboardMenu() {
                       className="flex items-center whitespace-nowrap px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-100"
                       onClick={(event) => {
                         event.stopPropagation();
-                        if (!item.newTab) return;
-                        onNamedTabClick(event, item.href);
-                        setOpen(null);
-                        setHover(null);
-                        setHeld(null);
+                        if (item.newTab) {
+                          onNamedTabClick(event, item.href);
+                          setOpen(null);
+                          setHover(null);
+                          setHeld(null);
+                          return;
+                        }
+                        onMenuLeaveClick(event, item.href, (href) => {
+                          setOpen(null);
+                          setHover(null);
+                          setHeld(null);
+                          router.push(href);
+                        });
                       }}
                     >
                       {item.label}

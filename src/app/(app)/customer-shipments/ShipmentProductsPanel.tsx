@@ -103,6 +103,7 @@ export function ShipmentProductsPanel({
   shipment,
   lines,
   canWrite,
+  canCharge = canWrite,
   orders,
   charges,
 }: {
@@ -118,12 +119,19 @@ export function ShipmentProductsPanel({
   lines: ShipmentLine[];
   /** Admin and warehouse. A sales rep only reads. */
   canWrite: boolean;
+  /** Charges and freight. Accounting can change these after the shipment has shipped. */
+  canCharge?: boolean;
   orders: ShipmentOrderChoice[];
   charges: ShipmentChargeChoice[];
 }) {
   const [pick, setPick] = useState<null | "order" | "charge">(null);
   const shipmentId = shipment?.id ?? null;
   const editable = canWrite && isOpenShipment(shipment?.status);
+  const chargeEditable =
+    shipment != null &&
+    shipment.status !== "canceled" &&
+    ((canWrite && isOpenShipment(shipment.status)) ||
+      (Boolean(canCharge) && (isOpenShipment(shipment.status) || shipment.status === "shipped")));
 
   useEffect(() => {
     setPick(null);
@@ -147,38 +155,42 @@ export function ShipmentProductsPanel({
     >
       {open && shipment ? (
         <div className="flex min-h-0 flex-1 flex-col">
-          {editable ? (
+          {editable || chargeEditable ? (
             <div className="mb-3 flex shrink-0 justify-center">
               <div className="min-w-56 max-w-full rounded-lg border border-stone-300 bg-white">
                 <div className="border-b border-stone-300 bg-stone-100 px-3 py-2 text-center text-sm font-medium text-stone-700">
                   Add to shipment
                 </div>
                 <div className="grid grid-flow-col auto-cols-fr">
-                  <AddOrderPick
-                    shipmentId={shipment.id}
-                    options={orders
-                      .filter((order) => order.customer_id === shipment.customer_id)
-                      .map((order) => ({ id: order.id, label: order.label }))}
-                    open={pick === "order"}
-                    onToggle={() => setPick((cur) => (cur === "order" ? null : "order"))}
-                    onClose={() => setPick(null)}
-                  />
-                  <AddPick
-                    label="Charges"
-                    placeholder="Freight or surcharge"
-                    pickMessage="Pick a charge."
-                    emptyMessage="Every charge is already on this shipment."
-                    options={charges.filter((charge) => !onShipment.has(charge.id))}
-                    open={pick === "charge"}
-                    onToggle={() => setPick((cur) => (cur === "charge" ? null : "charge"))}
-                    onClose={() => setPick(null)}
-                    onAdd={(productId) => addChargeToShipment(shipment.id, productId)}
-                  />
+                  {editable ? (
+                    <AddOrderPick
+                      shipmentId={shipment.id}
+                      options={orders
+                        .filter((order) => order.customer_id === shipment.customer_id)
+                        .map((order) => ({ id: order.id, label: order.label }))}
+                      open={pick === "order"}
+                      onToggle={() => setPick((cur) => (cur === "order" ? null : "order"))}
+                      onClose={() => setPick(null)}
+                    />
+                  ) : null}
+                  {chargeEditable ? (
+                    <AddPick
+                      label="Charges"
+                      placeholder="Freight or surcharge"
+                      pickMessage="Pick a charge."
+                      emptyMessage="Every charge is already on this shipment."
+                      options={charges.filter((charge) => !onShipment.has(charge.id))}
+                      open={pick === "charge"}
+                      onToggle={() => setPick((cur) => (cur === "charge" ? null : "charge"))}
+                      onClose={() => setPick(null)}
+                      onAdd={(productId) => addChargeToShipment(shipment.id, productId)}
+                    />
+                  ) : null}
                 </div>
               </div>
             </div>
           ) : null}
-          <ShipmentLineTable rows={lines} editable={editable} />
+          <ShipmentLineTable rows={lines} editable={editable} chargeEditable={chargeEditable} />
         </div>
       ) : null}
     </DockedPanel>
@@ -556,7 +568,15 @@ function AddPick({
   );
 }
 
-function ShipmentLineTable({ rows, editable }: { rows: ShipmentLine[]; editable: boolean }) {
+function ShipmentLineTable({
+  rows,
+  editable,
+  chargeEditable,
+}: {
+  rows: ShipmentLine[];
+  editable: boolean;
+  chargeEditable: boolean;
+}) {
   const merchandise = shipmentMerchandise(rows);
   const items = [...rows].sort(
     (a, b) =>
@@ -584,7 +604,7 @@ function ShipmentLineTable({ rows, editable }: { rows: ShipmentLine[]; editable:
           row.type === PRODUCT_TYPE.merchandise ? (
             <ProductLineRow row={row} editable={editable} />
           ) : (
-            <ChargeLineRow row={row} editable={editable} merchandise={merchandise} />
+            <ChargeLineRow row={row} editable={chargeEditable} merchandise={merchandise} />
           )
         }
       />

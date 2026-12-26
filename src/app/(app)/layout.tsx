@@ -1,5 +1,5 @@
 import { AppShell } from "@/components/layout/AppShell";
-import { dutyAllows, requireUser } from "@/lib/auth";
+import { canSeeAccountingShipments, dutyAllows, requireUser } from "@/lib/auth";
 import { getCompanyName } from "@/lib/company";
 import { createClient } from "@/lib/supabase/server";
 
@@ -10,6 +10,7 @@ export default async function AppLayout({
 }) {
   const profile = await requireUser();
   const tradeName = await getCompanyName();
+  const accounting = await canSeeAccountingShipments(profile);
   let submittedPackingLists = 0;
   let submittedOrderRequests = 0;
   const packing =
@@ -40,6 +41,7 @@ export default async function AppLayout({
       displayName={profile.display_name}
       userId={profile.id}
       profile={profile}
+      accounting={accounting}
       submittedPackingLists={submittedPackingLists}
       submittedOrderRequests={submittedOrderRequests}
     >

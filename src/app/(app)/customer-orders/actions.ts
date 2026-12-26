@@ -367,6 +367,16 @@ export async function revokeCustomerOrder(orderId: string) {
 
 export async function deleteCustomerOrder(id: string) {
   const { supabase } = await staffId();
+  const profile = await getProfile();
+  const { data: shipped } = await supabase
+    .from("customer_order_cells")
+    .select("qty_shipped")
+    .eq("customer_order_id", id)
+    .gt("qty_shipped", 0)
+    .limit(1);
+  if ((shipped ?? []).length && profile?.role !== "admin") {
+    return "Only Admin can delete an order that has shipped.";
+  }
   const { error } = await supabase.from("customer_orders").delete().eq("id", id);
   if (error) return deleteMessage(error, "This order");
   revalidatePath("/customer-orders");

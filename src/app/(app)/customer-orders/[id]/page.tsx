@@ -71,6 +71,9 @@ export default async function CustomerOrderDetail({
 
   const poLocked = Boolean(order.request_id);
   const poNo = (order.po_no as string | null) ?? "";
+  const canceled = order.status === "canceled";
+  const canWrite = profile.role === "sales_rep" || dutyAllows(profile, "sales", "edit");
+  const locked = canceled || !canWrite;
 
   const customer = order.customers as unknown as {
     account_no: number;
@@ -93,6 +96,7 @@ export default async function CustomerOrderDetail({
         Account {customer?.account_no ?? "—"} · Sage {customer?.account_number ?? "—"} · {orderStatusLabel(order.status)}
         {order.future_season ? ` · ${order.future_season}` : ""}
       </p>
+      {locked ? null : (
       <Card>
         <form action={updateCustomerOrder.bind(null, id)} className="space-y-4 text-sm">
           <div className="flex flex-wrap gap-3">
@@ -216,6 +220,8 @@ export default async function CustomerOrderDetail({
           <Btn type="submit">Save order</Btn>
         </form>
       </Card>
+      )}
+      {locked ? null : (
       <Card>
         <AddForm action={addCustomerOrderProduct.bind(null, id)} className="flex gap-2 text-sm">
           <ComboBox
@@ -229,6 +235,7 @@ export default async function CustomerOrderDetail({
           <Btn type="submit">Add product</Btn>
         </AddForm>
       </Card>
+      )}
       {await Promise.all(
         (lines ?? []).map(async (line) => {
           const matrix = await loadProductMatrix(line.product_id);
@@ -253,9 +260,11 @@ export default async function CustomerOrderDetail({
             <Card key={line.product_id}>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-medium">{title}</h2>
+                {locked ? null : (
                 <form action={removeCustomerOrderProduct.bind(null, id, line.product_id)}>
                   <Btn type="submit">Remove</Btn>
                 </form>
+                )}
               </div>
               <form
                 action={saveCustomerOrderLine.bind(null, id, line.product_id)}
@@ -268,6 +277,7 @@ export default async function CustomerOrderDetail({
                       name="price"
                       defaultValue={Number(line.price).toFixed(2)}
                       className="ml-2 w-24 rounded border px-2 py-1"
+                      readOnly={locked}
                     />
                   </label>
                   <label>
@@ -277,6 +287,7 @@ export default async function CustomerOrderDetail({
                       inputMode="decimal"
                       defaultValue={commissionPercent(line.commission_rate)}
                       className="ml-2 w-20 rounded border px-2 py-1"
+                      readOnly={locked}
                     />
                   </label>
                   <label>
@@ -285,6 +296,7 @@ export default async function CustomerOrderDetail({
                       name="line_status"
                       defaultValue={line.status}
                       className="ml-2 rounded border px-2 py-1"
+                      disabled={locked}
                     >
                       {LINE_STATUS.map((status) => (
                         <option key={status} value={status}>
@@ -304,7 +316,7 @@ export default async function CustomerOrderDetail({
                       sizes={matrix.sizes}
                       drops={matrix.drops}
                       cells={cells}
-                      editable
+                      editable={!locked}
                       showTotals
                       namePrefix="qty"
                     />
@@ -316,7 +328,7 @@ export default async function CustomerOrderDetail({
                 ) : (
                   <p className="text-sm text-stone-500">This product has no sizes yet.</p>
                 )}
-                <Btn type="submit">Save line</Btn>
+                {locked ? null : <Btn type="submit">Save line</Btn>}
               </form>
             </Card>
           );

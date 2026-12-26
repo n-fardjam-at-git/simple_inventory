@@ -61,15 +61,15 @@ export default async function PickingBoardPage() {
     ...new Set((shipments ?? []).map((shipment) => shipment.picker_id).filter((id): id is string => Boolean(id))),
   ];
   const { data: pickers, error: pickersError } = pickerIds.length
-    ? await supabase.from("profiles").select("id, display_name, staff_titles ( name )").in("id", pickerIds)
-    : { data: [] as { id: string; display_name: string | null; staff_titles: unknown }[], error: null };
+    ? await supabase.from("profiles").select("id, display_name, profile_titles ( staff_titles ( name ) )").in("id", pickerIds)
+    : { data: [] as { id: string; display_name: string | null; profile_titles: unknown }[], error: null };
   if (pickersError) {
     return <DismissNote className="text-sm text-red-700">{pickersError.message}</DismissNote>;
   }
   const pickerName = new Map(
     (pickers ?? []).map((person) => [
       person.id,
-      person.display_name?.trim() ? withTitle(person.display_name.trim(), titleFrom(person.staff_titles)) : "—",
+      person.display_name?.trim() ? withTitle(person.display_name.trim(), titleFrom(person.profile_titles)) : "—",
     ]),
   );
 
@@ -109,7 +109,7 @@ export default async function PickingBoardPage() {
   const pickerList = canPick
     ? await supabase
         .from("profiles")
-        .select("id, display_name, role, shipping, staff_titles ( name )")
+        .select("id, display_name, role, shipping, profile_titles ( staff_titles ( name ) )")
         .in("role", ["admin", "warehouse"])
         .order("display_name")
     : { data: [], error: null };
@@ -126,7 +126,7 @@ export default async function PickingBoardPage() {
         .filter((person) => person.role === "admin" || person.shipping === "view" || person.shipping === "edit")
         .map((person) => ({
           id: person.id,
-          label: withTitle(person.display_name?.trim() || "Staff", titleFrom(person.staff_titles)),
+          label: withTitle(person.display_name?.trim() || "Staff", titleFrom(person.profile_titles)),
         }))}
     />
   );

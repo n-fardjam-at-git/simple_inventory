@@ -13,14 +13,23 @@ import { Btn, Card } from "@/components/ui";
 import { SysFolder, SysFolderOpen } from "@/components/icons/SysImages";
 import {
   isOpenShipment,
+  passedPicking,
   SHIPMENT_OPEN_STATUS,
   SHIPMENT_STATUS,
   shipmentStatusLabel,
 } from "@/lib/customer-shipment";
+import { hasTitle } from "@/lib/staff-name";
 import { summarizeOrder } from "@/lib/order-summary";
 import { FieldClear } from "../customer-orders/NewOrderForm";
 import { WorkingBeside } from "@/components/WorkingBeside";
-import { advanceShipmentStatus, deleteShipment, saveShipmentHeader, shipShipmentOn } from "./actions";
+import { PurgeShipmentButton } from "./PurgeShipmentButton";
+import {
+  advanceShipmentStatus,
+  deleteShipment,
+  saveAccountingShipment,
+  saveShipmentHeader,
+  shipShipmentOn,
+} from "./actions";
 import { shipmentSummaryLine, type ShipmentLine } from "./ShipmentProductsPanel";
 
 export type CustomerShipmentRow = {
@@ -42,7 +51,9 @@ export type CustomerShipmentRow = {
   /** Soonest Deliver by on the orders of this shipment. */
   deliver_by: string | null;
   terms: string | null;
+  shipment_method_id: string | null;
   shipping_method: string | null;
+  sales_rep_id: string | null;
   sales_rep: string | null;
   picker_id: string | null;
   picker: string | null;
@@ -57,6 +68,8 @@ export type CustomerShipmentRow = {
 };
 
 export type ShipmentPicker = { id: string; label: string; title?: string | null };
+export type ShipmentMethodChoice = { id: string; label: string; active: boolean };
+export type ShipmentRepChoice = { id: string; label: string };
 
 function todayIso() {
   const now = new Date();
@@ -69,18 +82,35 @@ export function CustomerShipmentsTable({
   rows,
   lines,
   focusId = null,
+  focusNonce = 0,
   canWrite,
+  canShip,
+  canPurge = false,
+  basePath = "/customer-shipments",
+  accounting = false,
   priorities,
   pickers,
+  terms = [],
+  methods = [],
+  salesReps = [],
   onOpen,
 }: {
   rows: CustomerShipmentRow[];
   lines: ShipmentLine[];
   focusId?: string | null;
+  focusNonce?: number;
   /** Admin and warehouse. A sales rep only reads. */
   canWrite: boolean;
+  /** Admin, or warehouse with Shipping at Edit and the Accounting title. */
+  canShip: boolean;
+  canPurge?: boolean;
+  basePath?: string;
+  accounting?: boolean;
   priorities: { id: string; name: string }[];
   pickers: ShipmentPicker[];
+  terms?: string[];
+  methods?: ShipmentMethodChoice[];
+  salesReps?: ShipmentRepChoice[];
   onOpen: (id: string) => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -119,7 +149,7 @@ export function CustomerShipmentsTable({
           getKey={(row) => row.id}
           stretch
           focusId={focusId}
-          focusNonce={focusId ? 1 : 0}
+          focusNonce={focusNonce}
           thead={
             <thead>
               <SelectionBridge onSelect={onSelect} />
@@ -134,13 +164,16 @@ export function CustomerShipmentsTable({
               </tr>
             </thead>
           }
-          renderRow={(row) => <ShipmentRow row={row} />}
+          renderRow={(row) => <ShipmentRow row={row} basePath={basePath} />}
         />
       </div>
       <ShipmentDetailsPanel
         shipment={selected}
         lines={selected ? lines.filter((line) => line.customer_shipment_id === selected.id) : []}
         canWrite={canWrite}
+        canShip={canShip}
+        canPurge={canPurge}
+        accounting={accounting}
         pickers={pickers}
         deleting={deleting}
         deleteError={deleteErr}
@@ -165,7 +198,17 @@ export function CustomerShipmentsTable({
           onClose={() => setEditing(false)}
         />
       ) : null}
-      {shipping && selected && canWrite && isOpenShipment(selected.status) ? (
+      {editing && selected && accounting && canShip && selected.status !== "canceled" ? (
+        <AccountingEditCard
+          key={selected.id}
+          shipment={selected}
+          terms={terms}
+          methods={methods}
+          salesReps={salesReps}
+          onClose={() => setEditing(false)}
+        />
+      ) : null}
+      {shipping && selected && accounting && canShip && selected.status === "boxed_ready" ? (
         <ShipCard key={selected.id} shipment={selected} onClose={() => setShipping(false)} />
       ) : null}
     </div>
@@ -180,11 +223,11 @@ function SelectionBridge({ onSelect }: { onSelect: (id: string | null) => void }
   return null;
 }
 
-function ShipmentRow({ row }: { row: CustomerShipmentRow }) {
+function ShipmentRow({ row, basePath }: { row: CustomerShipmentRow; basePath: string }) {
   return (
     <SelectableRow id={row.id}>
       <td className="tabular-nums">
-        <Link href={`/customer-shipments/${row.id}`} className="underline">
+        <Link href={`${basePath}/${row.id}`} className="underline">
           {row.shipment_no}
         </Link>
       </td>
@@ -202,6 +245,9 @@ function ShipmentDetailsPanel({
   shipment,
   lines,
   canWrite,
+  canShip,
+  canPurge,
+  accounting,
   pickers,
   deleting,
   deleteError,
@@ -214,6 +260,9 @@ function ShipmentDetailsPanel({
   shipment: CustomerShipmentRow | null;
   lines: ShipmentLine[];
   canWrite: boolean;
+  canShip: boolean;
+  canPurge: boolean;
+  accounting: boolean;
   pickers: ShipmentPicker[];
   deleting: boolean;
   deleteError: string | null;
@@ -223,7 +272,6 @@ function ShipmentDetailsPanel({
   onEdit: () => void;
   onShip: () => void;
 }) {
-  const open = isOpenShipment(shipment?.status);
   const canceled = shipment?.status === "canceled";
   const shipped = shipment?.status === "shipped";
 
@@ -258,28 +306,45 @@ function ShipmentDetailsPanel({
                     [`/customer-shipments/${shipment.id}/packing/print`, "Packing list", "Packing list for this shipment"],
                     [`/customer-shipments/${shipment.id}/invoice/print`, "Invoice", "Invoice for this shipment"],
                   ] as const
-                ).map(([href, label, title]) => (
-                  <Link
-                    key={label}
-                    href={href}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={title}
-                    className="flex items-center border-l border-[#F5A024]/40 px-2.5 text-xs text-stone-800 hover:bg-orange-50"
-                  >
-                    {label}
-                  </Link>
-                ))}
+                )
+                  .filter(([, label]) => {
+                    if (accounting) return label !== "Pick list" && label !== "Box list";
+                    if (label === "Invoice") return false;
+                    if (label === "Packing list") return passedPicking(shipment.status);
+                    return true;
+                  })
+                  .map(([href, label, title]) => (
+                    <Link
+                      key={label}
+                      href={href}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={title}
+                      className="flex items-center border-l border-[#F5A024]/40 px-2.5 text-xs text-stone-800 hover:bg-orange-50"
+                    >
+                      {label}
+                    </Link>
+                  ))}
               </div>
-              {canWrite && open ? (
-                <button
-                  type="button"
-                  className="relative h-[34px] overflow-hidden rounded-lg border border-[#FDE68A]/60 bg-[linear-gradient(135deg,#F59E0B,#D97706)] px-3 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(217,119,6,0.28)]"
-                  onClick={onShip}
-                >
-                  <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
-                  <span className="relative">Ship</span>
-                </button>
+              {accounting && canShip && !canceled ? (
+                <>
+                  <span className="mx-0.5 h-6 w-px shrink-0 bg-stone-300" aria-hidden />
+                  <div className="[&>div]:flex-nowrap">
+                    <RowButtons
+                      editing={false}
+                      dirty={false}
+                      onEdit={onEdit}
+                      onSave={() => {}}
+                      onCancel={() => {}}
+                    />
+                  </div>
+                </>
+              ) : null}
+              {canPurge && shipment ? (
+                <>
+                  <span className="mx-0.5 h-6 w-px shrink-0 bg-stone-300" aria-hidden />
+                  <PurgeShipmentButton shipmentId={shipment.id} shipmentNo={shipment.shipment_no} />
+                </>
               ) : null}
               {canWrite ? (
                 <>
@@ -324,15 +389,19 @@ function ShipmentDetailsPanel({
             status={shipment.status}
             shipmentId={shipment.id}
             canWrite={canWrite}
+            canShip={canShip}
+            accounting={accounting}
             pickers={pickers}
             pickerId={shipment.picker_id}
             onShip={onShip}
           />
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto pt-3 [&>*]:shrink-0">
-            <Section cols={4}>
+            <Section cols={accounting ? 4 : 3}>
               <Fact label="Picker" value={shipment.picker || "—"} />
               <Fact label="Tracking No" value={shipment.tracking_no || "—"} />
-              <Fact label="Sage invoice No" value={shipment.sage_invoice_no || "—"} />
+              {accounting ? (
+                <Fact label="Sage invoice No" value={shipment.sage_invoice_no || "—"} />
+              ) : null}
               <Fact label="Last updated by" value={shipment.updated_by || "—"} />
             </Section>
             <Section title="Customer" cols={4}>
@@ -448,7 +517,187 @@ function ShipCard({ shipment, onClose }: { shipment: CustomerShipmentRow; onClos
 }
 
 /**
- * Status and picker while the shipment is open; tracking number, Sage invoice number, and notes
+ * Accounting: terms, shipping method, and sales rep while the shipment is open;
+ * tracking number and Sage invoice number until it is canceled.
+ */
+export function AccountingEditCard({
+  shipment,
+  terms,
+  methods,
+  salesReps,
+  onClose,
+}: {
+  shipment: CustomerShipmentRow;
+  terms: string[];
+  methods: ShipmentMethodChoice[];
+  salesReps: ShipmentRepChoice[];
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const open = isOpenShipment(shipment.status);
+  const initial = {
+    terms: shipment.terms ?? "",
+    methodId: shipment.shipment_method_id ?? "",
+    salesRepId: shipment.sales_rep_id ?? "",
+    trackingNo: shipment.tracking_no ?? "",
+    sageInvoiceNo: shipment.sage_invoice_no ?? "",
+  };
+  const [term, setTerm] = useState(initial.terms);
+  const [methodId, setMethodId] = useState(initial.methodId);
+  const [salesRepId, setSalesRepId] = useState(initial.salesRepId);
+  const [trackingNo, setTrackingNo] = useState(initial.trackingNo);
+  const [sageInvoiceNo, setSageInvoiceNo] = useState(initial.sageInvoiceNo);
+  const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const dirty =
+    trackingNo !== initial.trackingNo ||
+    sageInvoiceNo !== initial.sageInvoiceNo ||
+    (open &&
+      (term !== initial.terms || methodId !== initial.methodId || salesRepId !== initial.salesRepId));
+  const methodOptions = methods
+    .filter((method) => method.active || method.id === initial.methodId)
+    .map((method) => ({ id: method.id, label: method.label }));
+  const termOptions = [...new Set([initial.terms, ...terms].filter(Boolean))].map((value) => ({
+    id: value,
+    label: value,
+  }));
+  const repOptions =
+    !initial.salesRepId || salesReps.some((person) => person.id === initial.salesRepId)
+      ? salesReps
+      : [...salesReps, { id: initial.salesRepId, label: shipment.sales_rep || "Sales rep" }];
+
+  function close() {
+    if (!saving) onClose();
+  }
+
+  async function save() {
+    if (saving) return;
+    const formData = new FormData();
+    formData.set("tracking_no", trackingNo);
+    formData.set("sage_invoice_no", sageInvoiceNo);
+    if (open) {
+      formData.set("terms", term);
+      formData.set("shipment_method_id", methodId);
+      formData.set("sales_rep_id", salesRepId);
+    }
+    setErr(null);
+    setSaving(true);
+    try {
+      const message = await saveAccountingShipment(shipment.id, formData);
+      if (message) {
+        setErr(message);
+        return;
+      }
+      router.refresh();
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-transparent p-4"
+      onClick={close}
+    >
+      <Card
+        className="max-h-[90vh] w-full max-w-md overflow-auto shadow-lg"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="min-w-0 font-medium">Shipment No {shipment.shipment_no}</p>
+          <button type="button" className={CARD_CLOSE} aria-label="Close" onClick={close}>
+            ×
+          </button>
+        </div>
+        <div className="space-y-3 text-sm">
+          {open ? (
+            <>
+              <label className="block">
+                <span className="mb-1 block text-xs text-stone-500">Terms</span>
+                <FieldClear onClear={() => setTerm("")}>
+                  <ComboBox
+                    allowEmpty
+                    placeholder="Terms"
+                    aria-label="Terms"
+                    className={FIELD}
+                    value={term}
+                    onChange={setTerm}
+                    options={termOptions}
+                  />
+                </FieldClear>
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-stone-500">Shipping method</span>
+                <ComboBox
+                  placeholder="Shipping method"
+                  aria-label="Shipping method"
+                  className={FIELD}
+                  value={methodId}
+                  onChange={setMethodId}
+                  options={methodOptions}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-stone-500">Sales rep</span>
+                <FieldClear onClear={() => setSalesRepId("")}>
+                  <ComboBox
+                    allowEmpty
+                    placeholder="Sales rep"
+                    aria-label="Sales rep"
+                    className={FIELD}
+                    value={salesRepId}
+                    onChange={setSalesRepId}
+                    options={repOptions}
+                  />
+                </FieldClear>
+              </label>
+            </>
+          ) : null}
+          <label className="block">
+            <span className="mb-1 block text-xs text-stone-500">Tracking No</span>
+            <FieldClear onClear={() => setTrackingNo("")}>
+              <input
+                aria-label="Tracking No"
+                className={FIELD}
+                value={trackingNo}
+                onChange={(e) => setTrackingNo(e.target.value)}
+              />
+            </FieldClear>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs text-stone-500">Sage invoice No</span>
+            <FieldClear onClear={() => setSageInvoiceNo("")}>
+              <input
+                aria-label="Sage invoice No"
+                className={FIELD}
+                value={sageInvoiceNo}
+                onChange={(e) => setSageInvoiceNo(e.target.value)}
+              />
+            </FieldClear>
+          </label>
+          {err ? <DismissNote onDismiss={() => setErr(null)}>{err}</DismissNote> : null}
+          {dirty || saving ? (
+            <div className="flex items-center gap-2">
+              <Btn type="button" busy={saving} onClick={() => void save()}>
+                Save
+              </Btn>
+              <button type="button" className={CARD_CANCEL} onClick={close}>
+                Cancel
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </Card>
+    </div>,
+    document.body,
+  );
+}
+
+/**
+ * Status and picker while the shipment is open; tracking number and notes
  * until it is canceled.
  * A shipped shipment keeps its status and picker.
  */
@@ -470,20 +719,17 @@ function ShipmentEditCard({
     priorityId: shipment.priority_id ?? "",
     pickerId: shipment.picker_id ?? "",
     trackingNo: shipment.tracking_no ?? "",
-    sageInvoiceNo: shipment.sage_invoice_no ?? "",
     notes: shipment.notes ?? "",
   };
   const [status, setStatus] = useState(initial.status);
   const [priorityId, setPriorityId] = useState(initial.priorityId);
   const [pickerId, setPickerId] = useState(initial.pickerId);
   const [trackingNo, setTrackingNo] = useState(initial.trackingNo);
-  const [sageInvoiceNo, setSageInvoiceNo] = useState(initial.sageInvoiceNo);
   const [notes, setNotes] = useState(initial.notes);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const dirty =
     trackingNo !== initial.trackingNo ||
-    sageInvoiceNo !== initial.sageInvoiceNo ||
     notes !== initial.notes ||
     (open &&
       (status !== initial.status || priorityId !== initial.priorityId || pickerId !== initial.pickerId));
@@ -507,7 +753,6 @@ function ShipmentEditCard({
     if (open) formData.set("priority_id", priorityId);
     formData.set("picker_id", pickerId);
     formData.set("tracking_no", trackingNo);
-    formData.set("sage_invoice_no", sageInvoiceNo);
     formData.set("notes", notes);
     setErr(null);
     setSaving(true);
@@ -599,17 +844,6 @@ function ShipmentEditCard({
             </FieldClear>
           </label>
           <label className="block">
-            <span className="mb-1 block text-xs text-stone-500">Sage invoice No</span>
-            <FieldClear onClear={() => setSageInvoiceNo("")}>
-              <input
-                aria-label="Sage invoice No"
-                className={FIELD}
-                value={sageInvoiceNo}
-                onChange={(e) => setSageInvoiceNo(e.target.value)}
-              />
-            </FieldClear>
-          </label>
-          <label className="block">
             <span className="mb-1 block text-xs text-stone-500">Notes</span>
             <FieldClear top onClear={() => setNotes("")}>
               <textarea
@@ -659,7 +893,7 @@ function StartPickingCard({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const options = pickers.filter((person) => person.title?.trim().toLowerCase() === "picker");
+  const options = pickers.filter((person) => hasTitle(person.title, "Picker"));
   const [picked, setPicked] = useState(
     pickerId && options.some((person) => person.id === pickerId) ? pickerId : "",
   );
@@ -749,6 +983,8 @@ function ShipmentStatusRadios({
   status,
   shipmentId,
   canWrite,
+  canShip,
+  accounting,
   pickers,
   pickerId,
   onShip,
@@ -756,6 +992,8 @@ function ShipmentStatusRadios({
   status: string;
   shipmentId: string;
   canWrite: boolean;
+  canShip: boolean;
+  accounting: boolean;
   pickers: ShipmentPicker[];
   pickerId: string | null;
   onShip: () => void;
@@ -796,18 +1034,14 @@ function ShipmentStatusRadios({
     <section className={`${GROUP} mt-2 text-xs`} role="radiogroup" aria-label="Shipment stage" aria-readonly="true">
       <div className="flex items-center gap-2 border-b border-stone-300 bg-stone-200 px-3 py-1">
         <h3 className="text-xs font-semibold text-stone-800">Shipment stage</h3>
-        {canWrite && step ? (
+        {!accounting && canWrite && step && !step.ship ? (
           <span className="relative inline-flex items-center">
             <button
               type="button"
               className="h-7 bg-[#F5A024] pr-5 pl-3 text-xs font-semibold whitespace-nowrap text-white disabled:opacity-40"
               style={{ clipPath: "polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%)" }}
               disabled={busy}
-              title={
-                step.ship
-                  ? "Ship this shipment"
-                  : `Set the status to ${shipmentStatusLabel(step.status)}`
-              }
+              title={`Set the status to ${shipmentStatusLabel(step.status)}`}
               onClick={() => void advance()}
             >
               {step.label}
@@ -835,7 +1069,7 @@ function ShipmentStatusRadios({
             const on = item === status;
             const color =
               item === "pending" ? "text-red-700" : item === "picking" ? "text-yellow-600" : "text-stone-800";
-            return (
+            const radio = (
               <label
                 key={item}
                 className={`pointer-events-none inline-flex items-center gap-1 ${color} ${on ? "font-semibold" : "font-normal"}`}
@@ -851,6 +1085,22 @@ function ShipmentStatusRadios({
                 {shipmentStatusLabel(item)}
               </label>
             );
+            if (accounting && item === "boxed_ready" && canShip && status === "boxed_ready") {
+              return (
+                <span key={item} className="inline-flex items-center gap-2">
+                  {radio}
+                  <button
+                    type="button"
+                    className="relative h-7 overflow-hidden rounded-lg border border-[#FDE68A]/60 bg-[linear-gradient(135deg,#F59E0B,#D97706)] px-2.5 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(217,119,6,0.28)]"
+                    onClick={onShip}
+                  >
+                    <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                    <span className="relative">Ship</span>
+                  </button>
+                </span>
+              );
+            }
+            return radio;
           });
           if (lineIndex === 1) {
             return (
